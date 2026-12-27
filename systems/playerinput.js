@@ -8,9 +8,9 @@ class PlayerInputSystem {
         const panel = game.activePanel;
 
         // Blocking panels own their input entirely — suppress everything here.
-        // (Registration, shop, and scene each handle their own Esc / choice keys.)
+        // (Registration, shop, scene and the dev panel each handle their own keys.)
         // The player stands still under them, rather than sliding on at their last velocity.
-        if (panel === 'registration' || panel === 'shop' || panel === 'scene') {
+        if (panel === 'registration' || panel === 'shop' || panel === 'scene' || panel === 'dev') {
             game.player.velocity.dx = 0;
             game.player.velocity.dy = 0;
             return;
@@ -29,6 +29,16 @@ class PlayerInputSystem {
         // P collapses the project list to its titles, and back (for the session; default expanded)
         if (this.keys.tap('p', game.keys))
             game.projectListCollapsed = !game.projectListCollapsed;
+
+        // T tracks the work list's next entry (its next stations lit on the map: trackedOf)
+        if (this.keys.tap('t', game.keys) && game.courses) {
+            const lists = workLists(game), at = lists.findIndex(l => l.c === trackedOf(game, lists));
+            if (lists.length) {
+                const c = lists[(at + 1) % lists.length].c;
+                game.player.settings.tracked = c.id;   // saved on the player
+                game.notifications.unshift({ message: `Tracking: ${c.label}`, timer: 3 });
+            }
+        }
 
         // No movement while calendar is open (arrow keys navigate weeks)
         if (game.activePanel === 'calendar') return;

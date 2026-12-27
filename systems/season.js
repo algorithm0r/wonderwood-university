@@ -27,11 +27,11 @@ class SeasonSystem {
         for (const [set, def] of Object.entries(OUTDOOR_SHEETS))
             game.tileSheets[set] = ASSET_MANAGER.getAsset(seasonalImage(def, look));
         for (const prop of game.props)
-            prop.sprite.image = ASSET_MANAGER.getAsset(seasonalImage(PROP_TYPES[prop.propType], look));
+            prop.sprite.image = ASSET_MANAGER.getAsset(seasonalImage(propArt(prop.propType, prop.variant), look));
         for (const piece of game.pieces)
             piece.sprite.image = ASSET_MANAGER.getAsset(seasonalImage(piece.sheet, look));
         const level  = game.currentLevel;
-        const street = placedProps(level, streetDecals(level, game.season, game.weather)).map(p => createProp(game, p));
+        const street = withVariants(level, placedProps(level, streetDecals(level, game.season, game.weather))).map(p => createProp(game, p));
         game.decals       = [...street, ...game.props.filter(p => p.decal)];
         game.loopingProps = [...street, ...game.props].filter(p => p.loop);
     }

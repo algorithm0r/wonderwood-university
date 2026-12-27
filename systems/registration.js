@@ -2,7 +2,7 @@
 // Handles the Registration Office interaction:
 //   - Proximity prompt at registration-desk station
 //   - Course selection panel (↑↓ navigate, E enroll, Esc close)
-//   - On enroll: deducts money, adds commitment, generates ScheduledEvents
+//   - On enroll: deducts the tuition and adds the course's container (entities/courses.js, enrolIn)
 //
 // Active during registration window (week 1, or break week per Quarter).
 // Sets game.activePanel = 'registration' while panel is visible.
@@ -79,10 +79,9 @@ class RegistrationSystem {
 
     _tryEnroll(game, player, course) {
         if (!course) return;
-        if (!game.notifications) game.notifications = [];
-        if (!game.commitments)   game.commitments   = [];
+        const who = player.agent.name;
 
-        if (game.commitments.some(c => c.courseId === course.id)) {
+        if (this._enrolled(game, who, course)) {
             game.notifications.unshift({ message: `Already enrolled: ${course.label}`, timer: 3 });
             return;
         }
@@ -93,98 +92,51 @@ class RegistrationSystem {
             return;
         }
 
-        // Build Commitment objects and check for conflicts
-        const newCommitments = this._buildCommitments(course);
-        for (const nc of newCommitments) {
-            for (const existing of game.commitments) {
-                if (nc.conflictsWith(existing)) {
-                    game.notifications.unshift({
-                        message: `Conflict: ${nc.label} overlaps ${existing.label}`,
-                        timer: 4,
-                    });
-                    return;
-                }
-            }
+        const container = this._courseFor(game, who, course);
+        if (!container.windows.length) {
+            game.notifications.unshift({ message: `${course.label} has no sessions left this quarter`, timer: 4 });
+            return;
+        }
+        const clash = this._clash(game, who, container);
+        if (clash) {
+            game.notifications.unshift({ message: `Conflict: ${course.label} overlaps ${clash.label}`, timer: 4 });
+            return;
         }
 
-        agent.money -= course.cost;
-        for (const c of newCommitments) game.commitments.push(c);
-        this._generateEvents(game, player, course);
+        agent.money -= course.cost;     // tuition, the course's fee
+        enrolWith(game.world, who, course);                // your first course, Jordan takes too (DEVPLAN item 72)
+        game.world.happen(who, `enrolled:${course.id}`);   // holding it: the courses are rebuilt from this
+        if (course.onEnrol) course.onEnrol(game.world, course, who);
+        syncCourses(game, true);
         game.notifications.unshift({ message: `Enrolled in ${course.label}`, timer: 5 });
     }
 
-    _buildCommitments(course) {
-        return course.sessions.map((s, i) => new Commitment({
-            id:          `${course.id}-s${i}`,
-            label:       course.label,
-            type:        s.type === 'exam' ? 'exam' : 'class',
-            location:    course.location,
-            dayOfWeek:   s.dayOfWeek,
-            startMinute: s.startMinute,
-            duration:    s.duration || 50,
-            recurring:   true,
-            reward:      { text: course.rewardText },
-            penalty:     null,
-            courseId:    course.id,
-        }));
+    // Whether `who` is enrolled in a course
+    _enrolled(game, who, course) {
+        return game.courses.some(c => c.course === course && c.holder === who);
     }
 
-    _generateEvents(game, player, course) {
-        if (!game.scheduledEvents) game.scheduledEvents = [];
+    // The course's container for `who`, as if enrolling now (courseOf)
+    _courseFor(game, who, course) {
+        return courseOf(game, who, course, game.world.now);
+    }
 
-        for (const session of course.sessions) {
-            if (session.type === 'exam') {
-                game.scheduledEvents.push({
-                    label:         `${course.label} — Exam`,
-                    dayOfWeek:     session.dayOfWeek,
-                    startMinute:   session.startMinute,
-                    recurring:     true,
-                    lastFiredWeek: 0,
-                    action:        'spawn-project',
-                    payload: (g) => {
-                        const p = g.player;
-                        if (!p) return null;
-                        return course.examFactory(p.agent.name, g.clock.week);
-                    },
-                });
-            } else {
-                const dayLabel  = DAY_NAMES[(session.dayOfWeek - 1) % 7];
-                game.scheduledEvents.push({
-                    label:               `${course.label} — ${dayLabel}`,
-                    classLabel:          course.label,
-                    dayOfWeek:           session.dayOfWeek,
-                    startMinute:         session.startMinute,
-                    duration:            session.duration,
-                    location:            course.location,
-                    domainSkill:         course.domainSkill,
-                    attendanceThreshold: course.attendanceThreshold,
-                    recurring:           true,
-                    lastFiredWeek:       0,
-                    action:              'start-class',
-                    payload: (g) => {
-                        const p = g.player;
-                        if (!p) return null;
-                        return course.assignmentFactory(p.agent.name, g.clock.week, session.sessionDay);
-                    },
-                });
-            }
-        }
+    // An enrolled course of `who`'s whose sessions overlap the container's, or null
+    _clash(game, who, container) {
+        const overlap = (a, b) => a.from < b.to && b.from < a.to;
+        return game.courses.find(c => c.holder === who && !c.closedIn(game.world) &&
+            c.windows.some(a => container.windows.some(b => overlap(a, b)))) || null;
     }
 
     _hasConflict(game, course) {
-        const newCommitments = this._buildCommitments(course);
-        for (const nc of newCommitments) {
-            for (const existing of (game.commitments || [])) {
-                if (nc.conflictsWith(existing)) return true;
-            }
-        }
-        return false;
+        const who = game.player.agent.name;
+        return !!this._clash(game, who, this._courseFor(game, who, course));
     }
 
     _close(game) {
         this.open        = false;
         game.activePanel = null;
-        if (game.storyFlags) game.storyFlags.registrationExited = true;
+        game.world.happen(game.player.agent.name, 'registration-exited');
     }
 
     // ── Drawing ──────────────────────────────────────────────────────────────
@@ -235,13 +187,10 @@ class RegistrationSystem {
             const course   = courses[i];
             const rowY     = py + headerH + i * rowH;
             const selected = i === this.selectedIndex;
-            const enrolled = game.commitments && game.commitments.some(c => c.courseId === course.id);
+            const enrolled = this._enrolled(game, player.agent.name, course);
             const canAfford = player.agent.money >= course.cost;
 
-            if (selected) {
-                ctx.fillStyle = 'rgba(245,200,66,0.10)';
-                ctx.fillRect(px + 6, rowY + 4, panelW - 12, rowH - 8);
-            }
+            if (selected) drawRowWash(ctx, px + 6, rowY + 4, panelW - 12, rowH - 8);
 
             // The department's icon, then the course name
             const textX = px + 16 + ICON_SIZE + 12;

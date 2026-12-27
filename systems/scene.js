@@ -7,9 +7,11 @@
 //   { speaker, color, line }
 //   { speaker, color, line, choices: [{ label, key, action(game) }] }
 //
-// Narrative sequences are driven by PhaseRunner instances (see util.js).
-// Each phase opens a scene via onEnter; the scene action sets a data flag;
-// the phase condition polls that flag and advances when true.
+// Narrative sequences are driven by PhaseRunner instances (see util.js), their place in them the
+// world's events (`tutorial:<phase>`). A phase's one-time change to the world is its begin (Jordan
+// stepping off his schedule to meet you); each phase opens a scene via onEnter (again after a
+// load); the scene's choice completes the phase (an event), or its condition does, polled each
+// frame.
 
 class SceneSystem {
     constructor() {
@@ -21,12 +23,13 @@ class SceneSystem {
         if (!game.clock) return;
 
         // Build Jordan tutorial on first tick (entities are ready by then)
-        if (!this.jordan) this.jordan = this._buildJordan();
+        if (!this.jordan) this.jordan = this._buildJordan(game);
 
         // Advance tutorial state — may open a new scene or set NPC escort
         this.jordan.update(game);
 
         if (!game.activeScene) return;
+        if (game.activePanel === 'dev') return;   // the dev panel has the keys: the scene waits
 
         const escTap = this.keys.tap('Escape', game.keys);
         const eTap   = this.keys.tap('e',      game.keys);
@@ -76,7 +79,7 @@ class SceneSystem {
 
     // ── Jordan arrival tutorial ────────────────────────────────────────────
 
-    _buildJordan() {
+    _buildJordan(game) {
         const self      = this;
         const REG_TERM  = { x: 58 * 64 + 32, y: 56 * 64 + 32 };
         const DORM_DESK = { x: 48 * 64 + 32, y: 30 * 64 + 32 };
@@ -84,22 +87,26 @@ class SceneSystem {
         // Jordan's escorts hold him at their target until released here
         const releaseJordan = game => {
             const jordan = _findNpc(game, 'Jordan Burman');
-            if (jordan) jordan.npc.escort = null;
+            if (jordan) jordan.npcState.escort = null;
         };
 
-        return new PhaseRunner([
+        return new PhaseRunner('tutorial', game.player.agent.name, [
 
             // 0 — greeting: Jordan asks about registration
             {
                 id: 'greeting',
-                onEnter(game, data) {
-                    // Jordan steps off the schedule to meet the player, and walks on from there
+                // Jordan steps off the schedule to meet the player, and walks on from there: once
+                // (a loaded game has him wherever he'd got to)
+                begin(game) {
                     const jordan = _findNpc(game, 'Jordan Burman');
-                    if (jordan) {
-                        jordan.position.x = MEET.x;
-                        jordan.position.y = MEET.y;
-                        Object.assign(jordan.npc, { state: 'idle', path: [], lastTarget: null });
-                    }
+                    if (!jordan) return;
+                    jordan.position.x = MEET.x;
+                    jordan.position.y = MEET.y;
+                    Object.assign(jordan.npcState, { state: 'idle', path: [] });
+                    jordan.npcState.goal = null;
+                },
+                onEnter(game) {
+                    const jordan = _findNpc(game, 'Jordan Burman');
                     game.activeScene = {
                         nodes: [{
                             speaker: 'Jordan Burman',
@@ -110,18 +117,18 @@ class SceneSystem {
                                     label: 'Yes', key: 'y',
                                     action(game) {
                                         if (jordan) {
-                                            jordan.npc.escort     = { ...REG_TERM };
-                                            jordan.npc.speechText = "Follow me \u2014 registration\u2019s this way.";
+                                            jordan.npcState.escort = { ...REG_TERM };
+                                            jordan.npcState.says   = "Follow me \u2014 registration\u2019s this way.";
                                         }
                                         game.notifications.push({ message: 'Follow Jordan to Registration \u2192', timer: 8 });
-                                        data.greetingDone = true;
+                                        self.jordan.complete(game.world, 'greeting');
                                     },
                                 },
                                 {
                                     label: 'No', key: 'n',
                                     action(game) {
                                         game.notifications.push({ message: 'Registration terminal is in the east academic wing.', timer: 6 });
-                                        self.jordan.done = true;
+                                        self.jordan.end(game.world);
                                     },
                                 },
                             ],
@@ -129,19 +136,18 @@ class SceneSystem {
                         index: 0,
                     };
                 },
-                condition(game, data) { return !!data.greetingDone; },
             },
 
             // 1 — wait for player to visit and exit registration
             {
                 id: 'to_registration',
-                condition(game) { return !!game.storyFlags.registrationExited; },
+                condition(game) { return game.world.happened(game.player.agent.name, 'registration-exited') !== undefined; },
             },
 
             // 2 — dorm prompt: Jordan asks about room key
             {
                 id: 'dorm_prompt',
-                onEnter(game, data) {
+                onEnter(game) {
                     const jordan = _findNpc(game, 'Jordan Burman');
                     game.activeScene = {
                         nodes: [{
@@ -153,11 +159,11 @@ class SceneSystem {
                                     label: 'Yes', key: 'y',
                                     action(game) {
                                         if (jordan) {
-                                            jordan.npc.escort     = { ...DORM_DESK };
-                                            jordan.npc.speechText = "Dorm desk’s back up the stairs.";
+                                            jordan.npcState.escort = { ...DORM_DESK };
+                                            jordan.npcState.says   = "Dorm desk’s back up the stairs.";
                                         }
                                         game.notifications.push({ message: 'Follow Jordan to the dorm desk \u2192', timer: 8 });
-                                        data.dormPromptDone = true;
+                                        self.jordan.complete(game.world, 'dorm_prompt');
                                     },
                                 },
                                 {
@@ -165,7 +171,7 @@ class SceneSystem {
                                     action(game) {
                                         game.notifications.push({ message: 'Pick up your room key at the dorm desk.', timer: 6 });
                                         releaseJordan(game);
-                                        self.jordan.done = true;
+                                        self.jordan.end(game.world);
                                     },
                                 },
                             ],
@@ -173,7 +179,6 @@ class SceneSystem {
                         index: 0,
                     };
                 },
-                condition(game, data) { return !!data.dormPromptDone; },
             },
 
             // 3 — wait for player to reach the dorm desk
@@ -191,7 +196,7 @@ class SceneSystem {
             // 4 — Casey hands over the room key
             {
                 id: 'key_handoff',
-                onEnter(game, data) {
+                onEnter(game) {
                     game.activeScene = {
                         nodes: [
                             {
@@ -207,17 +212,13 @@ class SceneSystem {
                         ],
                         index: 0,
                         onDone(game) {
-                            const p = game.player;
-                            if (p && p.inventory) {
-                                p.inventory.add(new Item('dorm-key', 'Dorm Key', 'key'));
-                                game.notifications.push({ message: 'Received: Dorm Key', timer: 4 });
-                            }
+                            game.world.make('dorm-key', game.player.agent.name, 0, undefined, 'Casey Drummond');
+                            game.notifications.push({ message: 'Received: Dorm Key', timer: 4 });
                             releaseJordan(game);
-                            data.keyReceived = true;
+                            self.jordan.complete(game.world, 'key_handoff');
                         },
                     };
                 },
-                condition(game, data) { return !!data.keyReceived; },
             },
 
         ]);

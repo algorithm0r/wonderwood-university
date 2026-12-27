@@ -73,7 +73,10 @@ class GameEngine {
     loop() {
         this.clockTick = this.timer.tick();
 
-        for (let system of this.systems) {
+        // A skip under way (the dev panel's: setup.js, skipFrame) takes the frame: a slice of it, then
+        // the views draw. Otherwise every system updates
+        if (this.skip) skipFrame(this);
+        else for (let system of this.systems) {
             system.update(this.clockTick, this);
         }
 

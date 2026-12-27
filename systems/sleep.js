@@ -12,7 +12,6 @@ class SleepSystem {
     constructor() {
         this.keys     = new KeyEdge();
         this.state    = 'idle';
-        this.alarmIdx = 2;    // default: 8am
         this.summary  = null;
     }
 
@@ -31,8 +30,10 @@ class SleepSystem {
                 game.paused = false;
                 return;
             }
-            if (upTap)  this.alarmIdx = Math.max(0, this.alarmIdx - 1);
-            if (dwnTap) this.alarmIdx = Math.min(ALARM_HOURS.length - 1, this.alarmIdx + 1);
+            // the alarm is the player's setting (Settings, saved), one of ALARM_HOURS
+            const S = game.player.settings, at = ALARM_HOURS.indexOf(S.alarm);
+            if (upTap)  S.alarm = ALARM_HOURS[Math.max(0, at - 1)];
+            if (dwnTap) S.alarm = ALARM_HOURS[Math.min(ALARM_HOURS.length - 1, at + 1)];
             if (eTap) {
                 this.summary = this.collectSummary(game);
                 this.state = 'summary';
@@ -45,8 +46,7 @@ class SleepSystem {
         if (this.state === 'summary') {
             game.paused = true;
             if (eTap) {
-                const wakeHour = ALARM_HOURS[this.alarmIdx];
-                game.clock.advanceDay(wakeHour);
+                game.clock.advanceDay(game.player.settings.alarm);
                 game.dayStats = { skillsGained: {}, projectsCompleted: [] };
                 this.state = 'idle';
                 game.paused = false;
@@ -76,7 +76,7 @@ class SleepSystem {
     // ── Day data collection ────────────────────────────────────────────────────
 
     collectSummary(game) {
-        const wakeHour = ALARM_HOURS[this.alarmIdx];
+        const wakeHour = game.player.settings.alarm;
         return {
             dayName:           game.clock.getDayName(),
             week:              game.clock.week,
@@ -163,7 +163,7 @@ class SleepSystem {
 
         ALARM_HOURS.forEach((hour, i) => {
             const ey = py + 72 + i * lineH;
-            const isSelected = i === this.alarmIdx;
+            const isSelected = hour === game.player.settings.alarm;
 
             if (isSelected) {
                 ctx.fillStyle = 'rgba(167,139,250,0.15)';
@@ -236,7 +236,7 @@ class SleepSystem {
 
         curY += 12;
 
-        // Skills gained: each skill's icon and its gain, four to a row
+        // Skills gained: each skill's icon and its gain in points (XP is hundredths), four to a row
         ctx.fillStyle = ink.dim;
         drawText(ctx, 'SKILLS GAINED', px + 16, curY, 'noteBold');
         curY += 8;
@@ -251,7 +251,8 @@ class SleepSystem {
                 const ex = px + 16 + (i % 4) * cellW, ey = curY + Math.floor(i / 4) * (ICON_SIZE + 4);
                 if (SKILL_ICONS[k]) drawIcon(ctx, SKILL_ICONS[k], ex, ey);
                 ctx.fillStyle = onPaper('#5a8a5a');
-                drawText(ctx, SKILL_ICONS[k] ? `+${v}` : `+${k} ${v}`, ex + ICON_SIZE + 4, ey + 22, 'body');
+                const pts = pointsText(v);
+                drawText(ctx, SKILL_ICONS[k] ? `+${pts}` : `+${k} ${pts}`, ex + ICON_SIZE + 4, ey + 22, 'body');
             });
         }
 

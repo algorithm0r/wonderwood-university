@@ -52,5 +52,22 @@
  "marker_1": 50,
  "running_0": 51,
  "running_1": 52,
- "running_2": 53
+ "running_2": 53,
+ "kind_variables": 54,
+ "kind_conditionals": 55,
+ "kind_loops": 56,
+ "kind_functions": 57,
+ "bug_unknown": 58,
+ "bug_range": 59,
+ "bug_found": 60,
+ "bug_fixed": 61,
+ "it_printout": 62,
+ "it_floppy": 63,
+ "it_library_book": 64,
+ "it_practice_exam": 65,
+ "it_extension_slip": 66,
+ "pip_on": 67,
+ "pip_off": 68,
+ "mark_min": 69,
+ "mark_target": 70
 }

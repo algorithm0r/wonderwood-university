@@ -1,26 +1,25 @@
-// NPC component - marks an entity as AI-controlled and stores navigation state
+// NPC — an NPC's definition, and the caches its movement recomputes (not saved: design/
+// systems-core.md, "Game state, and saving it"). The definition is rebuilt from data: where they
+// live and work, their hours, gigs and lines, their speed. The caches are recomputed from where they
+// are and the clock: the commute's length, the gig on now, the speech bubble's flag, the wander
+// timer. What they're doing, where they've arrived, their route and the goal it was found for, and
+// an escort are their live state, saved apart (NPCState).
 class NPC {
     constructor(speed = 80) {
         this.speed = speed;
 
-        // Wander fallback (used when home/work not assigned)
-        this.wanderTimer = Math.random() * 2;
-
-        // Goal-directed navigation
-        this.home      = null;   // { x, y } pixel top-left of home tile
-        this.work      = null;   // { x, y } pixel top-left of work tile
-        this.workHours = { arrive: 120, depart: 660 };  // game-minutes since 6am
-        this.commute   = null;   // game-minutes home → work; NPCSystem sets it on first use
-        this.escort    = null;   // { x, y } px: walk there at the player's pace and wait, until cleared
-
-        this.state      = 'idle';  // 'idle'|'going-work'|'going-home'|'at-work'|'at-home'
-        this.path       = [];      // waypoints from findPath()
-        this.pathIndex  = 0;
-        this.lastTarget = null;    // last computed goal key — avoids recomputing same path
-
-        // Speech
-        this.speechText    = null;   // one-line ambient text shown on proximity
+        // Definition
+        this.home          = null;   // { x, y } pixel top-left of home tile
+        this.work          = null;   // { x, y } pixel top-left of work tile
+        this.workHours     = { arrive: 120, depart: 660 };  // game-minutes since 6am
+        this.speechText    = null;   // one-line ambient text shown on proximity (NPCState.says overrides)
+        this.lectureText   = null;   // its line instead while it lectures (TEACH_SAYS)
         this.dialogueLines = [];     // lines for interactive dialogue panel
-        this.showSpeech    = false;  // set each frame by NPCSystem
+
+        // Caches
+        this.wanderTimer = 0;        // s until a wanderer (no home or work) picks a direction
+        this.commute     = null;     // game-minutes home → work; NPCSystem sets it on first use
+        this.gig         = null;     // the gig on now (gigOf), each frame
+        this.showSpeech  = false;    // set each frame by NPCSystem
     }
 }

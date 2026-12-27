@@ -200,5 +200,95 @@
   "r": 4,
   "b": 0,
   "three_slice": true
+ },
+ "ind_open": {
+  "sx": 144,
+  "sy": 96,
+  "w": 24,
+  "h": 28,
+  "l": 0,
+  "t": 0,
+  "r": 0,
+  "b": 0,
+  "glyph_at": [
+   4,
+   4
+  ],
+  "note": "the worked-example bubble; draw the kind glyph at glyph_at, then ind_ring over it"
+ },
+ "ind_caught": {
+  "sx": 168,
+  "sy": 96,
+  "w": 24,
+  "h": 28,
+  "l": 0,
+  "t": 0,
+  "r": 0,
+  "b": 0,
+  "glyph_at": [
+   4,
+   4
+  ]
+ },
+ "ind_missed": {
+  "sx": 192,
+  "sy": 96,
+  "w": 24,
+  "h": 28,
+  "l": 0,
+  "t": 0,
+  "r": 0,
+  "b": 0,
+  "glyph_at": [
+   4,
+   4
+  ]
+ },
+ "ind_ring": {
+  "sx": 96,
+  "sy": 168,
+  "w": 24,
+  "h": 24,
+  "l": 0,
+  "t": 0,
+  "r": 0,
+  "b": 0,
+  "frames": 9,
+  "note": "frame k (left to right, 24 apart) has (8 - k)/8 of the ring left; drawn over ind_open at its top left"
+ },
+ "stamp_practice": {
+  "sx": 216,
+  "sy": 96,
+  "w": 53,
+  "h": 14,
+  "l": 0,
+  "t": 0,
+  "r": 0,
+  "b": 0,
+  "note": "over the exam panel, the practice exam"
+ },
+ "notebook": {
+  "sx": 0,
+  "sy": 144,
+  "w": 48,
+  "h": 48,
+  "l": 12,
+  "t": 6,
+  "r": 4,
+  "b": 6,
+  "tile": true,
+  "note": "tile: the coils and rules repeat every 6 px; rows of text sit on the rules (6 px apart from y 6)"
+ },
+ "exam": {
+  "sx": 48,
+  "sy": 144,
+  "w": 48,
+  "h": 48,
+  "l": 4,
+  "t": 14,
+  "r": 4,
+  "b": 6,
+  "tile": true,
+  "note": "the band (rows 1-11) holds the course, the name line and the clock in the hud/sign inks; question rows sit on rules 7 px apart from y 20"
  }
 }

@@ -11,8 +11,9 @@
 //   is drawn darker than CHAR_MIN.
 // A building is lit while it's open (buildingOpen), a home only while someone who lives there is
 // home; a lit room takes ROOM light where that's brighter than the ambient, so by day nothing
-// changes. While a gig runs (an NPC's `gig`) its building is lit with the house lights down
-// (GIG_ROOM, at any hour) and a SPOT on the stage it's played from.
+// changes. While a gig runs (an NPC's `gig`, once they're there) its building is lit, at any hour:
+// a show (a gig whose `lights` are 'down': the band) with the house lights down (GIG_ROOM) and a
+// SPOT on the stage it's played from, anything else (a lecture) as a lit room.
 // A prop type that's `lit` is lit `when` it's dark (the lamps are on), while the room it stands in
 // is lit ('room'), or while a building is (its name). Then its masks are drawn right after it,
 // untinted, so whatever stands in front still covers them; it throws its `light`'s pool (from its
@@ -54,7 +55,7 @@ class Lighting {
         this.lampsOn = !!game.dark;
         this.lit = new Set(); this.gigs = new Set(); this.shining = new Set(); this.pools = [];
         if (level) {
-            const home = b => game.entities.some(e => livesIn(e, b) && e.npc.state === 'at-home');
+            const home = b => game.entities.some(e => livesIn(e, b) && e.npcState.state === 'at-home');
             this.lit = new Set(level.buildings.filter(b =>
                 buildingOpen(b, game.clock) && (!b.hours.residents || home(b))));
             if (!this.spills)  this.spills  = level.buildings.flatMap(b => doorSpills(level, b));
@@ -64,11 +65,12 @@ class Lighting {
                 this.sourceOf = new Map(this.sources.map(s => [s.prop, s]));
             }
             for (const e of game.entities) {
-                const gig = e.npc && e.npc.gig, ts = level.tileSize;
+                const gig = e.npc && e.npcState.state === 'at-work' && e.npc.gig, ts = level.tileSize;
                 const b = gig && roomAt(game.rooms, gig.at.x + ts / 2, gig.at.y + ts / 2);
                 if (!b) continue;
-                this.gigs.add(b);
                 this.lit.add(b);
+                if (gig.lights !== 'down') continue;
+                this.gigs.add(b);
                 const stand = game.stands.get(`${gig.at.x / ts},${gig.at.y / ts}`);
                 if (stand) this.pools.push({ x: stand.x, y: stand.y, light: L.SPOT, outdoors: false });
             }
@@ -232,7 +234,7 @@ function litSource(level, rooms, p) {
         room: roomAt(rooms, g.x, g.y),
         building: level.buildings.find(bd => bd.name === lit.when) || null,
         light: lit.light ? params.LIGHT[lit.light] : null,
-        masks: (lit.masks || []).map(m => ({ image: ASSET_MANAGER.getAsset(maskImage(def, m)), add: m === 'wash' }))
+        masks: (lit.masks || []).map(m => ({ image: ASSET_MANAGER.getAsset(maskImage(propArt(p.propType, p.variant), m)), add: m === 'wash' }))
                                 .filter(m => m.image),
     };
 }

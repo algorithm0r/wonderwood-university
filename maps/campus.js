@@ -66,19 +66,81 @@ const HOME_HOURS = {
 // set back `setback` rows of yard; widths and setbacks vary so neighbours' fronts don't line up.
 // The door is mid-front, with a path from it to the street. The six house kits stay one per house
 const LARCH_HILL = [
-    { name: 'House',        col:  1, width:  9, setback: 1, street: 12, kit: 'houseSage' },
-    { name: 'House',        col: 12, width: 11, setback: 0, street: 12, kit: 'houseRed' },
-    { name: 'House',        col: 24, width:  9, setback: 2, street: 12, kit: 'houseCream' },
-    { name: 'House',        col: 37, width: 11, setback: 2, street: 12, kit: 'houseTeal' },
-    { name: 'House',        col: 49, width:  9, setback: 0, street: 12, kit: 'houseButter' },
-    { name: 'House',        col: 60, width:  9, setback: 1, street: 12, kit: 'houseSlate', empty: true },  // ready for faculty housing (GDD §2.15)
-    { name: 'Condo',        col:  2, width:  9, setback: 2, street: 25, kit: 'condo' },
-    { name: 'Condo',        col: 12, width: 10, setback: 0, street: 25, kit: 'condo' },
-    { name: 'Condo',        col: 24, width:  9, setback: 1, street: 25, kit: 'condo' },
-    { name: 'Student Apts', col: 38, width: 10, setback: 0, street: 25, kit: 'apartments' },
-    { name: 'Student Apts', col: 50, width:  9, setback: 2, street: 25, kit: 'apartments' },
-    { name: 'Student Apts', col: 60, width:  9, setback: 1, street: 25, kit: 'apartments', beds: 1 },
+    { name: 'House',        col:  1, width:  9, setback: 1, street: 12, kit: 'houseSage', finish: 'marriott' },
+    { name: 'House',        col: 12, width: 11, setback: 0, street: 12, kit: 'houseRed', finish: 'webb' },
+    { name: 'House',        col: 24, width:  9, setback: 2, street: 12, kit: 'houseCream', finish: 'ruth' },
+    { name: 'House',        col: 37, width: 11, setback: 2, street: 12, kit: 'houseTeal', finish: 'chebib' },
+    { name: 'House',        col: 49, width:  9, setback: 0, street: 12, kit: 'houseButter', finish: 'owen' },
+    { name: 'House',        col: 60, width:  9, setback: 1, street: 12, kit: 'houseSlate', finish: 'empty', empty: true },  // ready for faculty housing (GDD §2.15)
+    { name: 'Condo',        col:  2, width:  9, setback: 2, street: 25, kit: 'condo', finish: 'nair' },
+    { name: 'Condo',        col: 12, width: 10, setback: 0, street: 25, kit: 'condo', finish: 'okafor' },
+    { name: 'Condo',        col: 24, width:  9, setback: 1, street: 25, kit: 'condo', finish: 'reyes' },
+    { name: 'Student Apts', col: 38, width: 10, setback: 0, street: 25, kit: 'apartments', finish: 'aptA' },
+    { name: 'Student Apts', col: 50, width:  9, setback: 2, street: 25, kit: 'apartments', finish: 'aptB' },
+    { name: 'Student Apts', col: 60, width:  9, setback: 1, street: 25, kit: 'apartments', finish: 'aptC', beds: 1 },
 ].map(lot => ({ ...lot, row: lot.street - 7 - lot.setback, height: 7, hours: HOME_HOURS[lot.name] }));
+
+// What each home places (lists.md §2.2), by its finish: the drawing of each named type in it (a
+// flat's beds west to east), so no two homes share a sofa, a bed or a kitchen; the mailboxes and
+// mats outside them too. The other faculty's desk tops are in the Faculty Offices (FACULTY_DESKS)
+const HOME_PIECES = {
+    marriott: { sofa: 4,  bedDouble: 2, kitchenCounter: 3, kitchenTable: 1, shelf: 8, floorLamp: 2, rug: 5, mailbox: 2 },
+    webb:     { sofa: 3,  bedDouble: 7, kitchenCounter: 2, kitchenTable: 1, shelf: 2, floorLamp: 1, crtTv: 2, rug: 6, armchair: 5 },
+    ruth:     { sofa: 6,  bedDouble: 6, kitchenCounter: 1, kitchenTable: 3, shelf: 6, floorLamp: 1, crtTv: 1, rug: 7, mailbox: 3 },
+    chebib:   { sofa: 2,  bedDouble: 4, kitchenCounter: 4, kitchenTable: 4, shelf: 9, floorLamp: 2, crtTv: 1, rug: 1, armchair: 2, mailbox: 4 },
+    owen:     { sofa: 1,  bedDouble: 3, kitchenCounter: 1, kitchenTable: 2, shelf: 2, floorLamp: 1, crtTv: 3, rug: 8 },
+    empty:    { roundRug: 1, mailbox: 5 },
+    nair:     { sofa: 9,  bed: 4, kitchenCounter: 5, kitchenTable: 2, shelf: 2, rug: 1, officeDesk: 1, officeChair: 6, housePlant: 4, doormat: 2 },
+    okafor:   { sofa: 10, bed: 5, kitchenCounter: 4, kitchenTable: 1, shelf: 7, rug: 4, officeDesk: 1, officeChair: 7, doormat: 3 },
+    reyes:    { sofa: 11, bed: 2, kitchenCounter: 6, kitchenTable: 3, shelf: 2, rug: 3, officeDesk: 1, housePlant: 3, doormat: 4 },
+    // the flats' beds, desks and chairs west to east: Sam's and Travis's, Maria's and Casey's
+    aptA:     { sofa: 5,  bed: [6, 3], desk: [3, 4], officeChair: [3, 3], shelf: 3, doormat: 3 },
+    aptB:     { sofa: 7,  bed: [7, 8], desk: [5, 6], officeChair: [10, 3], shelf: 3, doormat: 2 },
+    aptC:     { sofa: 8,  bed: 1, desk: 7, officeChair: 11, shelf: 3, armchair: 1, roundRug: 3, doormat: 4 },
+};
+// The faculty desk tops (lists.md §1, row 3) by the back-row desk's col: Webb, Chebib, Nair, Okafor
+// (Marriott's is the office-desk station's); the adjuncts' in the front row, the second and fourth
+// (v7 buried in ungraded papers, v8 nearly empty), so no two side by side match
+const FACULTY_DESKS = { 7: 3, 9: 4, 12: 5, 14: 6 };
+const ADJUNCT_DESKS = { 9: 7, 14: 8 };
+const FACULTY_CHAIRS = { 7: 4, 9: 8, 12: 6, 14: 7 };   // their chairs: Webb's swivel, Chebib's taped, Nair's plum, Okafor's olive
+// A home's placements (after its mirroring) with its pieces named and moved. A list (in HOME_PIECES
+// or HOME_MOVES) names each of a home's pieces of that type in turn, west to east
+function homePieces(lot, props) {
+    const pieces = HOME_PIECES[lot.finish], moves = HOME_MOVES[lot.finish] || {};
+    const nth = (v, p) => Array.isArray(v) ? v[props.filter(q => q.type === p.type).sort((a, b) => a.x - b.x).indexOf(p)] : v;
+    return props.filter(p => moves[p.type] !== null).map(p => {
+        const v = nth(pieces[p.type], p), at = { ...p, ...nth(moves[p.type], p) };
+        return v === undefined ? at : { ...at, variant: v };
+    });
+}
+// Where a home puts a piece its kind lays out somewhere else (lists.md §2.4, the homes' middles),
+// after the mirroring; null, it has none. Marriott's computer stands where the TV did, the rug
+// under its chair; Webb's piano where the TV would, the shelf clear of window 20, the sofa across
+// from the piano, the lamp at the armchair; Ruth's table and sofa at the stove; Chebib's table mid-
+// house on the rug, the armchair pulled up; Owen's lamp at the sofa's arm; Okafor's rug under the
+// desk, the sofa at the kitchen end; Nair's plant across the door from her whiteboard. The flats:
+// the beds and desks at one end, the futon and fridge at the other (Travis's, the east ones, beside
+// Sam's), the mess where it was dropped. Every rug has furniture standing on it (lists.md §2.4, the
+// second pass): Webb's under the armchair and the telescope, Ruth's under the loom, Owen's under
+// the sofa's front edge, Nair's under the dinette, Dani's under the desk chair. A move may name a
+// type: the piece in that place is the resident's own (the posters, the dropped things)
+const HOME_MOVES = {
+    marriott: { crtTv: null, shelf: { x: 3 * 64 + 40 }, rug: { x: 5 * 64 + 10, y: 5 * 64 - 8 } },
+    webb:     { crtTv: null, shelf: { x: 19 * 64 + 32 }, sofa: { x: 16 * 64 }, floorLamp: { x: 20 * 64 + 24, y: 9 * 64 - 8 },
+                rug: { x: 19 * 64 + 32, y: 8 * 64 + 44 }, roundRug: null },
+    ruth:     { kitchenTable: { x: 30 * 64 - 8, y: 6 * 64 - 8 }, sofa: { x: 31 * 64, y: 8 * 64 - 8 }, rug: { x: 27 * 64 + 32 } },
+    chebib:   { kitchenTable: { x: 41 * 64 + 32 }, rug: { x: 41 * 64 + 32, y: 6 * 64 + 16 }, armchair: { x: 40 * 64 + 32 }, roundRug: null },
+    owen:     { floorLamp: { x: 52 * 64 + 24, y: 11 * 64 - 8 }, rug: { x: 51 * 64, y: 9 * 64 } },
+    nair:     { housePlant: { x: 5 * 64 + 32, y: 22 * 64 - 8 }, rug: { x: 8 * 64 + 32, y: 19 * 64 } },
+    okafor:   { rug: { x: 20 * 64, y: 22 * 64 - 16 }, sofa: { x: 15 * 64 } },
+    reyes:    { rug: { x: 26 * 64, y: 21 * 64 + 8 } },
+    aptA:     { bed: [{}, { x: 43 * 64 + 32 }], desk: [{}, { x: 42 * 64 + 32 }], officeChair: [{}, { x: 42 * 64 + 32 }],
+                shelf: { x: 45 * 64 + 32 }, miniFridge: { x: 46 * 64 + 32 }, wallPoster: { type: 'grainCalendar', x: 43 * 64 + 32 } },
+    aptB:     { miniFridge: { x: 51 * 64 + 32 }, wallPoster: { type: 'watershedMap' },
+                floorClutter: { type: 'fieldPack', x: 56 * 64 + 40, y: 22 * 64 - 8 } },
+    aptC:     { sofa: { x: 62 * 64 }, miniFridge: { x: 63 * 64 + 32 }, floorClutter: { type: 'shoeRack', x: 67 * 64 + 32, y: 21 * 64 - 8 } },
+};
 
 // The Esplanade's lamp posts, by col: along the railing every six cols, clear of the gangways and
 // the quay (47: clear of the cart); each casts its light on the water below
@@ -90,31 +152,48 @@ const ESPLANADE_LAMPS = [3, 9, 15, 21, 47, 51, 57, 63];
 const CASCADE = {
     crosswalks: [[9, 10], [33, 36], [46, 47]],
     bays: [11, 16, 21, 40, 54, 59, 64],
-    cars: { 11: 'carWagonSide', 21: 'carHatchbackSide', 40: 'carPickupSide', 59: 'carSedanSide' },
+    cars: { 11: 'carWagonSide', 16: 'carPassengerVanSide', 21: 'carHatchbackSide', 40: 'carPickupSide', 54: 'carBoxVanSide', 59: 'carSedanSide' },
     shelter: 28, stopSign: 32,
 };
 const inCrosswalk = c => CASCADE.crosswalks.some(([a, b]) => c >= a && c <= b);
+// A dock's float i: every third one has something on it, in turn a cleat and line, a bucket and crab pot, droppings
+const floatLook = i => ({ variant: i % 3 === 1 ? 2 + (i - 1) / 3 % 3 : 1 });
 
 // Vacant lots (gravel): the Ballast lot on Spruce Street, chain-link along its street side with
 // a gate gap at `gate`; tyre ruts run in from the gate (maps/autotile.js)
 const VACANT_LOTS = [{ c: 10, r: 29, w: 9, h: 7, gate: 14 }];
+// The side lots beside the woods, either side of the campus (brambles, nurse logs; lists.md §3)
+const SIDE_LOTS = [{ c: 1, r: 38, w: 3, h: 39 }, { c: 66, r: 38, w: 3, h: 39 }];
+
+// The sidewalks: the rows of Larch, Spruce and Terminal Streets (path, two rows each) and Cascade
+// Avenue's north sidewalk. Wear lies on them (streetDecals), and their path draws the sidewalk's
+// variants (SURFACE_VARIANTS)
+const SIDEWALK_ROWS = [12, 13, 25, 26, 38, 39, 88];
 
 // A tutoring table whose image bottom is at (x, y): the table based a row behind (its foot at image
 // row 13, so its footprint closes the row behind the front chairs) and the two front chairs, seats
-const tutoringTable = (x, y) => [
-    { type: 'tutoringTable',  x,          y: y - 56 },
-    { type: 'tutoringChairL', x: x - 31,  y },
-    { type: 'tutoringChairR', x: x + 33,  y },
+const tutoringTable = (x, y, table = 1, chairs = 1) => [
+    { type: 'tutoringTable',  x,          y: y - 56, variant: table },
+    { type: 'tutoringChairL', x: x - 31,  y, variant: chairs },
+    { type: 'tutoringChairR', x: x + 33,  y, variant: chairs },
 ];
 
 // Desks or benches ({ type, x, y } placements) with a seat south of each, its back to the viewer,
 // based CHAIR_DROP px below the piece so it tucks under it; `offsets` (px along the piece) seat
-// more than one. Not for a station's furniture: its station cell is where the seat would go
+// more than one; `seat` is a type, or a type with its variant ({ type, variant }). Not for a
+// station's furniture: its station cell is where the seat would go
 const CHAIR_DROP = 32;
 const withSeats = (seat, pieces, offsets = [0]) => [
     ...pieces,
-    ...pieces.flatMap(({ x, y }) => offsets.map(dx => ({ type: seat, x: x + dx, y: y + CHAIR_DROP }))),
+    ...pieces.flatMap(({ x, y }) => offsets.map(dx => ({ ...(typeof seat === 'string' ? { type: seat } : seat), x: x + dx, y: y + CHAIR_DROP }))),
 ];
+// The office chair, named (its variants are rooms': v2 the library's), so a seat names the base
+const OFFICE_CHAIR = { type: 'officeChair', variant: 1 };
+// The institution's seats, named too (their variants have something left on them: LEFT_ON), so a seat names the base
+const LAB_STOOL = { type: 'labStool', variant: 1 }, CS_CHAIR = { type: 'csChair', variant: 1 }, CLASSROOM_CHAIR = { type: 'classroomChair', variant: 1 };
+
+// The CS Lab's computer stations
+const CS_COMPUTERS = ['computer-lab', 'computer-lab-2', 'computer-lab-3'];
 
 // A cubicle partition run from col c0 to c1, based at y: each segment carries its post at its west
 // end, so the run's east end takes the end post
@@ -293,6 +372,13 @@ const CAMPUS = {
                     params.TILES.ASPHALT],
     tiles: buildTiles(),
     vacantLots: VACANT_LOTS,
+    // Where the trees grow how (entities/props.js, TREE_GROWTH; lists.md §3): Larch Hill's rows
+    // (its woods are the stands there), the yards' rows (the strips between the houses), the
+    // Bluff's rows (its south face the drop), and the lots maples seed themselves into
+    // (and the snags named by cell, past the hashed one: the eagle's at the Esplanade's east end,
+    // whole on the map and in view; lists.md §5)
+    treeGround: { larch: [0, 37], yards: [3, 24], bluff: [36, 37], lots: [...VACANT_LOTS, ...SIDE_LOTS], snags: [[69, 96]] },
+    sidewalkRows: SIDEWALK_ROWS,
 
     // Tree cells inside a zone draw from its types instead of TREE_TYPES (entities/props.js);
     // the first zone holding a cell wins. A zone marked `stand` is drawn off-grid, with gaps; one
@@ -318,40 +404,40 @@ const CAMPUS = {
     // design/campus-layout.md §3). A ruin is a doorless shell of the building it becomes (§6.4)
     buildings: [
         // ── Larch Hill ───────────────────────────────────────────────────
-        ...LARCH_HILL.map(({ name, col, row, width, height, kit, hours }) => ({ name, col, row, width, height, kit, hours })),
+        ...LARCH_HILL.map(({ name, col, row, width, height, kit, finish, hours }) => ({ name, col, row, width, height, kit, finish, hours })),
         { name: 'The Ballast',       col: 19, row: 29, width: 12, height: 7, kit: 'ballast',
           hours: { weekdays: [17, 24], weekends: [14, 26] } },
         { name: 'Dorm',              col: 39, row: 29, width: 22, height: 7, kit: 'dorm',
           hours: { daily: [6, 26] } },                                  // the lobby desk; the player's room
 
         // ── West Academic Wing ───────────────────────────────────────────
-        { name: 'Physics Lab',       col:  5, row: 42, width: 12, height:  8, kit: 'uwtBrick',
+        { name: 'Physics Lab',       col:  5, row: 42, width: 12, height:  8, kit: 'uwtBrick', finish: 'physics', windows: [7, 9],
           hours: { weekdays: [7, 19], weekends: [9, 17] } },
-        { name: 'Writing Center',    col: 18, row: 42, width: 12, height:  8, kit: 'uwtBrick',
+        { name: 'Writing Center',    col: 18, row: 42, width: 12, height:  8, kit: 'uwtBrick', finish: 'writing', windows: [21, 22],
           hours: { weekdays: [9, 21] } },
-        { name: 'Stats & Soc Sci',   col:  5, row: 55, width: 12, height:  8, kit: 'uwtBrick', window: 'sash',
+        { name: 'Stats & Soc Sci',   col:  5, row: 55, width: 12, height:  8, kit: 'uwtBrick', finish: 'stats', windows: [7, 11], window: 'sash',
           hours: { weekdays: [7, 19] } },
         { name: 'Library',           col: 18, row: 55, width: 13, height:  8, kit: 'library',
           hours: { weekdays: [7, 24], weekends: [9, 22] } },
-        { name: 'Faculty Offices',   col:  5, row: 66, width: 12, height: 11, kit: 'uwtBrick',
+        { name: 'Faculty Offices',   col:  5, row: 66, width: 12, height: 11, kit: 'uwtBrick', finish: 'faculty', windows: [13, 15],
           hours: { weekdays: [7, 19] } },
-        { name: 'Campus Cafe',       col: 18, row: 66, width: 12, height: 11, kit: 'uwtBrick', window: 'sash',
+        { name: 'Campus Cafe',       col: 18, row: 66, width: 12, height: 11, kit: 'uwtBrick', finish: 'cafe', window: 'sash',
           hours: { weekdays: [7, 20], weekends: [8, 18] } },
 
         // ── East Academic Wing ───────────────────────────────────────────
-        { name: 'Bio Lab',           col: 39, row: 42, width: 13, height:  8, kit: 'uwtBrick',
+        { name: 'Bio Lab',           col: 39, row: 42, width: 13, height:  8, kit: 'uwtBrick', finish: 'bio',
           hours: { weekdays: [7, 19], weekends: [9, 17] } },
         { name: 'Ruin',              col: 53, row: 42, width: 12, height:  8, kit: 'uwtBrickRuin',
           ruin: { becomes: 'Health Sciences' } },
-        { name: 'CS Lab',            col: 39, row: 55, width: 13, height:  8, kit: 'uwtBrick',
+        { name: 'CS Lab',            col: 39, row: 55, width: 13, height:  8, kit: 'uwtBrick', finish: 'csLab', windows: [43, 48],
           hours: { weekdays: [8, 23], weekends: [10, 18] } },
-        { name: 'Registration',      col: 53, row: 55, width: 12, height:  8, kit: 'uwtBrick',
+        { name: 'Registration',      col: 53, row: 55, width: 12, height:  8, kit: 'uwtBrick', finish: 'registrar',
           hours: { weekdays: [8, 17] } },
         { name: 'Lecture Hall',      col: 39, row: 66, width: 18, height: 11, kit: 'lecture',
           hours: { weekdays: [8, 18] } },
 
         // ── Cascade Avenue ───────────────────────────────────────────────
-        { name: 'Bookstore',         col:  4, row: 81, width: 12, height:  7, kit: 'uwtBrick', window: 'sash',
+        { name: 'Bookstore',         col:  4, row: 81, width: 12, height:  7, kit: 'uwtBrick', finish: 'bookstore', windows: [8, 10], window: 'sash',
           hours: { weekdays: [9, 17] } },
         { name: 'Warehouse',         col: 17, row: 81, width: 12, height:  7, kit: 'uwtBrick', window: 'sash' },
         { name: 'Sandwich Shop',     col: 41, row: 81, width: 12, height:  7, kit: 'shop',
@@ -361,12 +447,12 @@ const CAMPUS = {
     ],
 
     stations: [
-        // ── CS Lab (Level 2, east wing) ──────────────────────────────────
-        { id: 'computer-lab',   name: 'Computer',          type: 'computer-lab',
+        // ── CS Lab (Level 2, east wing): its computers share one pool, a seat each ──
+        { id: 'computer-lab',   name: 'Computer',          type: 'computer-lab', pool: 'cs-lab',
           x: 41 * 64 + 32, y: 56 * 64 + 32, color: '#81c784' },
-        { id: 'computer-lab-2', name: 'Computer',          type: 'computer-lab',
+        { id: 'computer-lab-2', name: 'Computer',          type: 'computer-lab', pool: 'cs-lab',
           x: 44 * 64 + 32, y: 56 * 64 + 32, color: '#81c784' },
-        { id: 'computer-lab-3', name: 'Computer',          type: 'computer-lab',
+        { id: 'computer-lab-3', name: 'Computer',          type: 'computer-lab', pool: 'cs-lab',
           x: 47 * 64 + 32, y: 56 * 64 + 32, color: '#81c784' },
         { id: 'lab-bench',      name: 'Lab Bench',         type: 'lab-bench',
           x: 49 * 64 + 32, y: 57 * 64 + 32, color: '#e88c5a' },
@@ -415,7 +501,25 @@ const CAMPUS = {
         { id: 'cafe-counter',   name: 'Café Counter',      type: 'cafe-counter',
           x: 23 * 64 + 32, y: 69 * 64 + 32, color: '#f9a825' },
         { id: 'cafe-seating',   name: 'Café Table',        type: 'cafe-seating',
-          x: 26 * 64 + 32, y: 74 * 64 + 32, color: '#f9a825' },
+          x: 25 * 64 + 32, y: 74 * 64 + 32, color: '#f9a825' },
+        // the keeper's side, where Dani stands: her post (DEVPLAN item 65; params.POSTS), worked
+        // while the café serves. Each keeper's side is a pool of one, a seat for its keeper
+        { id: 'cafe-post',      name: 'Café Counter (staff)', type: 'staff-post', pool: 'cafe-post',
+          x: 23 * 64 + 32, y: 67 * 64 + 32, color: '#f9a825' },
+        // the bar side, beside Dani: where a barista's shift is worked (DEVPLAN item 62a)
+        { id: 'cafe-bar',       name: 'Café Bar',          type: 'cafe-bar',
+          x: 24 * 64 + 32, y: 67 * 64 + 32, color: '#f9a825' },
+        // in front of the bulletin board outside the entrance: read what's pinned up (the help-wanted notice)
+        { id: 'cafe-board',     name: 'Café Bulletin Board', type: 'notice-board',
+          x: 21 * 64 + 32, y: 78 * 64 + 32, color: '#c8a165' },
+
+        // ── Jordan's study group (DEVPLAN item 72) ───────────────────────
+        // in front of the dorm lobby's bulletin board, where his sign-up sheet goes up, and the
+        // library's table between the two reading tables, where a session is attended
+        { id: 'dorm-board',     name: 'Dorm Bulletin Board', type: 'notice-board',
+          x: 42 * 64 + 32, y: 30 * 64 + 32, color: '#c8a165' },
+        { id: 'study-group',    name: 'Study Group Table', type: 'study-group',
+          x: 21 * 64 + 32, y: 60 * 64 + 32, color: '#81c784' },
 
         // ── The Ballast — the bar's customer side and the booth ──────────
         { id: 'bar-counter',    name: 'Bar',               type: 'bar-counter',   // in front of the stools
@@ -426,11 +530,38 @@ const CAMPUS = {
         // ── Sandwich Shop — the counter's customer side ──────────────────
         { id: 'sandwich-counter', name: 'Sandwich Counter', type: 'sandwich-counter',
           x: 47 * 64 + 32, y: 84 * 64 + 32, color: '#82e0aa' },
+        { id: 'sandwich-post',  name: 'Sandwich Counter (staff)', type: 'staff-post', pool: 'sandwich-post',   // Owen's side
+          x: 47 * 64 + 32, y: 82 * 64 + 32, color: '#82e0aa' },
+
+        // ── The CS 101 pilot (DEVPLAN item 66) ───────────────────────────
+        // the print tray at the CS Lab's printer in its front corner, worked from beside it
+        // (PILOT.PRINT_ROOM), the hand-in box beside Marriott's desk, and in the Library the card
+        // catalogue, a shelf for each chapter's book (in the aisle in front of it: PILOT.KINDS'
+        // order, the row-57 pair then the row-59 pair), a seat at each reading table and at a
+        // carrel, and the book return by the front door
+        { id: 'print-tray',      name: 'Print Tray',       type: 'print-tray',
+          x: 49 * 64 + 32, y: 61 * 64 + 32, color: '#90a4ae' },
+        { id: 'hand-in-box',     name: 'Hand-in Box',      type: 'hand-in-box',
+          x: 11 * 64 + 32, y: 67 * 64 + 32, color: '#a78bfa' },
+        { id: 'card-catalogue',  name: 'Card Catalogue',   type: 'card-catalogue',   // north of it, by the front door
+          x: 23 * 64 + 32, y: 60 * 64 + 32, color: '#5c9ed6' },
+        ...[[25, 58], [28, 58], [25, 60], [28, 60]].map(([c, r], i) => ({ id: `library-stacks-${i + 1}`,
+          name: `Shelf: ${params.PILOT.KINDS[i]}`, type: `library-stacks-${i + 1}`, x: c * 64 + 32, y: r * 64 + 32, color: '#5c9ed6' })),
+        { id: 'reading-table',   name: 'Reading Table',    type: 'reading-table',
+          x: 20 * 64 + 32, y: 60 * 64 + 32, color: '#5c9ed6' },
+        { id: 'reading-table-2', name: 'Reading Table',    type: 'reading-table',
+          x: 22 * 64 + 32, y: 60 * 64 + 32, color: '#5c9ed6' },
+        { id: 'study-carrel',    name: 'Carrel',           type: 'reading-table',
+          x: 25 * 64 + 32, y: 56 * 64 + 32, color: '#5c9ed6' },
+        { id: 'book-return',     name: 'Book Return',      type: 'book-return',
+          x: 25 * 64 + 32, y: 63 * 64 + 32, color: '#5c9ed6' },
 
         // ── Bookstore (Cascade Avenue) ───────────────────────────────────
         { id: 'bookstore-register', name: 'Bookstore Register',
           type: 'bookstore-register',      // the customer side, Ruth behind the register at (9, 82)
           x:  9 * 64 + 32, y: 84 * 64 + 32, color: '#8d6e63' },
+        { id: 'bookstore-post', name: 'Bookstore Register (staff)', type: 'staff-post', pool: 'bookstore-post',   // Ruth's side
+          x:  9 * 64 + 32, y: 82 * 64 + 32, color: '#8d6e63' },
     ],
 
     // Props: { type, x, y } with x, y the base point in world px (types: entities/props.js).
@@ -442,46 +573,51 @@ const CAMPUS = {
         // The waterfront (§6.5): west, the boat dock, eight floats and the boat moored on the
         // south; east, the tug pier, fourteen floats, the tug alongside. Pilings at both ends of
         // each; each dock's gangway is with the Esplanade's railing below. Both vessels face east
-        ...Array.from({ length: 8 }, (_, i) => ({ type: 'dockFloat', x: (10 + i) * 64 + 32, y: 99 * 64 })),
+        ...Array.from({ length: 8 }, (_, i) => ({ type: 'dockFloat', x: (10 + i) * 64 + 32, y: 99 * 64, ...floatLook(i) })),
         { type: 'piling',    x: 10 * 64 + 6,  y: 99 * 64 - 2 },
         { type: 'piling',    x: 18 * 64 - 6,  y: 99 * 64 - 2 },
         { type: 'boat',      x: 14 * 64,      y: 101 * 64 - 48 },   // hull against the floats (audit #17)
-        ...Array.from({ length: 14 }, (_, i) => ({ type: 'dockFloat', x: (47 + i) * 64 + 32, y: 99 * 64 })),
+        ...Array.from({ length: 14 }, (_, i) => ({ type: 'dockFloat', x: (47 + i) * 64 + 32, y: 99 * 64, ...floatLook(i) })),
         { type: 'piling',    x: 47 * 64 + 6,  y: 99 * 64 - 2 },
         { type: 'piling',    x: 61 * 64 - 6,  y: 99 * 64 - 2 },
         { type: 'tug',       x: 54 * 64,      y: 103 * 64 },
+        // out on the Kitt: the sloop moored off the boat dock's end, a smaller tug underway between, a kayaker near
+        { type: 'sailboat',  x: 24 * 64 + 16, y: 101 * 64 - 40 },
+        { type: 'tugFar',    x: 27 * 64,      y: 104 * 64 + 16 },
+        { type: 'kayakPaddle', x: 6 * 64,     y: 102 * 64 },
 
         // Station furniture, each behind its station (entities/props.js); a classroom desk's chair
         // is its seat, drawn over whoever sits in it, with the desk behind them
-        ...['computer-lab', 'computer-lab-2', 'computer-lab-3'].map(station => ({ type: 'desk', station })),
+        // the CS Lab's three, each screen its own
+        ...CS_COMPUTERS.map((station, i) => ({ type: 'csStation', station, variant: [2, 10, 4][i] })),
         { type: 'terminal',          station: 'library-terminal' },
         // A chair in each desk station: whoever works there sits in it (AnimationSystem)
-        ...['computer-lab', 'computer-lab-2', 'computer-lab-3', 'library-terminal', 'office-desk']
-            .map(station => ({ type: 'officeChair', station })),
-        { type: 'labBench',          station: 'lab-bench' },
-        { type: 'labBench',          station: 'bio-lab-bench' },
-        { type: 'officeDesk',        station: 'office-desk' },
+        { type: 'officeChair',       station: 'library-terminal', variant: 2 },   // the library's green
+        { type: 'officeChair',       station: 'office-desk', variant: 5 },   // Marriott's black mesh
+        ...CS_COMPUTERS.map(station => ({ ...CS_CHAIR, station })),
+        { type: 'csBench',           station: 'lab-bench' },
+        { type: 'labBench',          station: 'bio-lab-bench', variant: 1 },
+        { type: 'officeDesk',        station: 'office-desk', variant: 2 },   // Marriott's top: squared stacks, a second CRT
         { type: 'registrationDesk',  station: 'registration-terminal' },
-        { type: 'bed',               station: 'bed' },
+        { type: 'bed',               station: 'bed', variant: 1 },
         { type: 'dormDesk',          station: 'dorm-desk' },
-        { type: 'whiteboard',        station: 'classroom-board' },
-        ...[1, 2, 3, 4, 5, 6].flatMap(n => ['classroomDesk', 'classroomChair'].map(type => ({ type, station: `classroom-desk-${n}` }))),
+        { type: 'lectureBoard',      station: 'classroom-board' },
+        ...[1, 2, 3, 4, 5, 6].flatMap(n => [{ type: 'classroomDesk' }, CLASSROOM_CHAIR].map(p => ({ ...p, station: `classroom-desk-${n}` }))),
         { type: 'cafeCounter',       station: 'cafe-counter' },
         { type: 'cafeTable',         station: 'cafe-seating' },
-        { type: 'bookstoreRegister', station: 'bookstore-register' },
+        { type: 'bookstoreRegister', station: 'bookstore-register', variant: 2 },
         { type: 'sandwichCounter',   station: 'sandwich-counter' },
 
         // Lecture Hall: two banks of 3 × 3 desks either side of the centre aisle, the front row
         // the stations; the rest are seats like them
         ...[72, 74].flatMap(r => [41, 43, 45, 50, 52, 54].flatMap(c =>
-            [{ type: 'classroomDesk', x: c * 64 + 32, y: r * 64 }, { type: 'classroomChair', x: c * 64 + 32, y: (r + 1) * 64 - 8 }])),
+            [{ type: 'classroomDesk', x: c * 64 + 32, y: r * 64 }, { ...CLASSROOM_CHAIR, x: c * 64 + 32, y: (r + 1) * 64 - 8 }])),
 
         // Café, shop and bookstore dressing
-        ...[[20, 73], [23, 73], [20, 70], [23, 70], [26, 70], [26, 68], [20, 68]].map(([c, r]) =>
+        // (their drawings mixed by hash; the two-top north of the communal table's bench is gone)
+        ...[[23, 73], [20, 70], [23, 70], [26, 70], [26, 68], [20, 68]].map(([c, r]) =>
             ({ type: 'cafeTable', x: c * 64 + 32, y: (r + 1) * 64 })),
         { type: 'menuBoard', x: 48 * 64 + 32, y: 89 * 64 },       // the Sandwich Shop's A-frame on Cascade Avenue, by its door
-        { type: 'bookTable', x: 12 * 64 + 32, y: 86 * 64 + 56 },  // Bookstore display tables, by the front
-        { type: 'bookTable', x:  6 * 64 + 32, y: 86 * 64 + 56 },
 
         // Grand Staircase: a banner lamp each side of every flight's foot, so the university's
         // banners climb the stairs (design/campus-layout.md §8.2); the street lamps stay plain
@@ -497,14 +633,16 @@ const CAMPUS = {
 
         // Bulletin boards (CONTENT §9): on the path beside each door (a front wall is a sill,
         // so a board against it would rise over the room), the dorm's on its lobby's back wall
-        { type: 'bulletinBoard', x: 60 * 64 + 32, y: 64 * 64 },  // outside Registration
-        { type: 'bulletinBoard', x: 42 * 64 + 32, y: 30 * 64 },  // dorm lobby, on the back wall
-        { type: 'bulletinBoard', x: 21 * 64 + 32, y: 78 * 64 },  // Campus Café entrance
-        { type: 'bulletinBoard', x: 22 * 64 + 32, y: 26 * 64 },  // The Ballast, on Spruce Street
-        { type: 'bulletinBoard', x: 12 * 64 + 32, y: 51 * 64 },  // outside the Physics Lab
-        { type: 'bulletinBoard', x: 47 * 64 + 32, y: 51 * 64 },  // outside the Bio Lab
-        { type: 'bulletinBoard', x: 47 * 64 + 32, y: 64 * 64 },  // outside the CS Lab
-        { type: 'bulletinBoard', x: 31 * 64 + 32, y: 86 * 64 },  // Customs Plaza at the foot of the stairs, by the shops
+        // Each board's flyers say whose door it is (lists.md §1): 2 physics and bio, 3 CS, 4 café and
+        // dorm, 5 the Ballast, 6 Registration, 7 the plaza
+        { type: 'bulletinBoard', x: 60 * 64 + 32, y: 64 * 64, variant: 6 },  // outside Registration
+        { type: 'bulletinBoard', x: 42 * 64 + 32, y: 30 * 64, variant: 4 },  // dorm lobby, on the back wall
+        { type: 'bulletinBoard', x: 21 * 64 + 32, y: 78 * 64, variant: 4 },  // Campus Café entrance
+        { type: 'bulletinBoard', x: 22 * 64 + 32, y: 26 * 64, variant: 5 },  // The Ballast, on Spruce Street
+        { type: 'bulletinBoard', x: 12 * 64 + 32, y: 51 * 64, variant: 2 },  // outside the Physics Lab
+        { type: 'bulletinBoard', x: 47 * 64 + 32, y: 51 * 64, variant: 2 },  // outside the Bio Lab
+        { type: 'bulletinBoard', x: 47 * 64 + 32, y: 64 * 64, variant: 3 },  // outside the CS Lab
+        { type: 'bulletinBoard', x: 31 * 64 + 32, y: 86 * 64, variant: 7 },  // Customs Plaza at the foot of the stairs, by the shops
 
         // The Ballast (interior cols 20-29, rows 30-34; door (25, 29)): the bar along the east side
         // with Finn behind it at (28, 30), the booths west of the booth station, the jukebox on the
@@ -515,23 +653,31 @@ const CAMPUS = {
         { type: 'jukebox',    x: 29 * 64 + 32, y: 33 * 64 },
         { type: 'neonSign',   x: 21 * 64 + 48, y: 30 * 64 + 2 },
         { type: 'shipsBell',  x: 24 * 64 + 32, y: 30 * 64 + 2 },  // by the door
+        { type: 'pinball',    x: 24 * 64 + 24, y: 31 * 64 - 8 },  // against the back wall, between window 23 and the door (lists.md §2.4)
+        { type: 'karaokeCart', x: 29 * 64 + 30, y: 35 * 64 - 8 }, // at the stage's east end, a row up out of the wall
 
         // Library (interior cols 19-29, rows 56-61): reading tables under the crane gantry, the
         // card catalogue, the stacks to the east (its terminal is a station prop above). Col 24
         // stays clear from the door to the terminal, and col 20 from the back door
-        { type: 'readingTable',  x: 20 * 64,      y: 59 * 64 + 56 },
-        { type: 'readingTable',  x: 22 * 64,      y: 59 * 64 + 56 },
-        { type: 'craneGantry',   x: 21 * 64,      y: 60 * 64 + 8 },
-        { type: 'cardCatalogue', x: 22 * 64 + 32, y: 57 * 64 },
-        ...[57, 59].flatMap(r => [
-            { type: 'shelf', x: 26 * 64,      y: r * 64 + 40 },
-            { type: 'shelf', x: 27 * 64 + 32, y: r * 64 + 40 },
-            { type: 'shelf', x: 29 * 64,      y: r * 64 + 40 },
+        // The gantry is based just north of the tables, so they draw over its legs. The catalogue
+        // stands by the front door, against the south wall, its station north of it
+        { type: 'libraryTable',  x: 20 * 64,      y: 59 * 64 + 56, station: 'reading-table' },
+        { type: 'libraryTable',  x: 22 * 64,      y: 59 * 64 + 56, station: 'reading-table-2' },
+        { type: 'craneGantry',   x: 21 * 64,      y: 59 * 64 + 54 },
+        { type: 'cardCatalogue', x: 23 * 64 + 32, y: 62 * 64 - 8, station: 'card-catalogue' },
+        // the stacks: the four at the ends are the chapters' shelves (their stations in front);
+        // the six each a drawing of their own's books, so no two side by side match
+        ...[57, 59].flatMap((r, j) => [
+            { type: 'stacksShelf', x: 26 * 64,      y: r * 64 + 40, station: `library-stacks-${2 * j + 1}`, variant: [1, 2][j] },
+            { type: 'stacksShelf', x: 27 * 64 + 32, y: r * 64 + 40, variant: [2, 3][j] },
+            { type: 'stacksShelf', x: 29 * 64,      y: r * 64 + 40, station: `library-stacks-${2 * j + 2}`, variant: [3, 1][j] },
         ]),
 
-        // Dorm: two shelves at col 50, rows 30-31, divide the room from the lobby
-        { type: 'shelf', x: 50 * 64 + 32, y: 30 * 64 + 40 },
-        { type: 'shelf', x: 50 * 64 + 32, y: 31 * 64 + 40 },
+        // Dorm: a stub wall at col 50, rows 30-31, divides the room from the lobby, turning east
+        // along row 31's south edge to col 53 (cells (51, 31) and (52, 31))
+        { type: 'dormStubN',      x: 50 * 64 + 32, y: 30 * 64 + 40 },
+        { type: 'dormStubS',      x: 50 * 64 + 32, y: 31 * 64 + 40 },
+        { type: 'dormStubReturn', x: 3318,         y: 32 * 64 },
 
         // ── Room furniture (§6.6) ────────────────────────────────────────
         // Against a back wall a piece's base is the wall's base line (the first inside row's top
@@ -543,149 +689,209 @@ const CAMPUS = {
         { type: 'mailPigeonholes', x: 40 * 64 + 48, y: 30 * 64 + 2 },
         { type: 'payphone',        x: 44 * 64 + 16, y: 30 * 64 + 2 },
         { type: 'vendingMachine',  x: 40 * 64 + 32, y: 32 * 64 },
-        { type: 'sofa',            x: 43 * 64,      y: 34 * 64 + 56 },
-        // A lounge round the sofa: armchairs facing in from either side of the round rug in
-        // front of it, a ficus by the window east of it, bins beside the vending machine
-        { type: 'roundRug',        x: 42 * 64 + 48, y: 32 * 64 + 40 },
-        { type: 'armchair',        x: 41 * 64 + 32, y: 34 * 64 - 8 },
-        { type: 'armchair',        x: 44 * 64 + 32, y: 34 * 64 - 8 },
+        { type: 'sofa',            x: 43 * 64,      y: 34 * 64 + 56, variant: 5 },   // the futon
+        // The lounge as one corner: the TV on its cart north of the rug, the papasans either side,
+        // the futon south facing it, the rug centred on the three; bins beside the vending machine,
+        // a ficus by the window east of it all. The cart stands in col 43 alone (20 px east of
+        // the rug's middle), so col 42 is the way in between the papasans to the futon; the ficus
+        // can't take the corner (40, 34), which is the way to the west papasan's seat
+        { type: 'dormLoungeRug',   x: 43 * 64,      y: 32 * 64 + 30 },
+        { type: 'avCartTv',        x: 43 * 64 + 20, y: 32 * 64 + 20 },
+        { type: 'armchair',        x: 41 * 64 + 32, y: 34 * 64 - 8, variant: 7 },   // papasans, in the dorm's rust
+        { type: 'armchair',        x: 44 * 64 + 32, y: 34 * 64 - 8, variant: 7 },
         { type: 'ficus',           x: 47 * 64 + 32, y: 35 * 64 - 8 },
         { type: 'wasteBin',        x: 41 * 64 + 16, y: 32 * 64 - 8 },
         { type: 'recyclingBin',    x: 41 * 64 + 44, y: 32 * 64 - 8 },
         // Dorm room (cols 51-59): wardrobes, desks with chairs and a fridge on the back wall, the
         // second bed beside the station's, a rug between
         { type: 'wardrobe',        x: 51 * 64 + 32, y: 30 * 64 },
-        ...withSeats('officeChair', [53, 55].map(c => ({ type: 'desk', x: c * 64 + 32, y: 30 * 64 }))),
+        ...withSeats({ ...OFFICE_CHAIR, variant: 9 }, [[53, 1], [55, 8]].map(([c, variant]) => ({ type: 'desk', x: c * 64 + 32, y: 30 * 64, variant }))),   // the player's, the roommate's
         { type: 'miniFridge',      x: 56 * 64 + 32, y: 30 * 64 },
         { type: 'wardrobe',        x: 58 * 64 + 32, y: 30 * 64 },
-        { type: 'bed',             x: 59 * 64 + 32, y: 32 * 64 },
-        { type: 'rug',             x: 54 * 64 + 32, y: 32 * 64 + 16 },
-        // and the roommates' corner of it: an armchair under a lamp, laundry and a bin
-        { type: 'floorLamp',       x: 52 * 64 + 40, y: 34 * 64 - 8 },
-        { type: 'armchair',        x: 53 * 64 + 32, y: 34 * 64 - 8 },
+        { type: 'dormLights',      x: 57 * 64 + 32, y: 30 * 64 + 2 },   // along the wall's top, the fridge to the wardrobe
+        { type: 'dormPosterBand',  x: 53 * 64 + 32, y: 30 * 64 + 1 },   // over the desks
+        { type: 'dormPosterScifi', x: 55 * 64 + 32, y: 30 * 64 + 1 },
+        { type: 'dormPennant',     x: 56 * 64 + 48, y: 30 * 64 + 1, variant: 1 },   // over the fridge, under the lights, 16 px east to clear the film poster
+        { type: 'loftBed',         x: 59 * 64 + 32, y: 32 * 64 },       // the roommate's; the station bed stays plain
+        // and the roommates' reading corner, its back to the return (lists.md §2.4): the papasan and
+        // the torchiere on a rug; laundry on the floor, the bin by the west desk
+        { type: 'rug',             x: 53 * 64,      y: 32 * 64 + 16, variant: 1 },
+        { type: 'armchair',        x: 52 * 64 + 32, y: 33 * 64 - 8, variant: 7 },
+        { type: 'floorLamp',       x: 53 * 64 + 32, y: 33 * 64 - 8, variant: 2 },   // a torchiere
         { type: 'floorClutter',    x: 55 * 64 + 32, y: 34 * 64 - 8 },
-        { type: 'wasteBin',        x: 56 * 64 + 32, y: 35 * 64 - 8 },
+        { type: 'wasteBin',        x: 52 * 64 + 32, y: 30 * 64 },
 
         // Physics Lab (cols 6-15, rows 43-48): physics bench tops in two rows (45, 47) either side of
         // the door's column, two stools at each, Webb and Volkov each at one (Volkov's stool moved
-        // off his spot); glassware and a sink at the ends of the east rows; the whiteboard, a shelf
-        { type: 'shelf',           x:  6 * 64 + 32, y: 43 * 64 },
-        { type: 'whiteboard',      x: 13 * 64 + 20, y: 43 * 64 },   // east a little: the poster's slot by the door
-        ...withSeats('labStool', [{ type: 'labBenchPhysics', x: 8 * 64, y: 46 * 64 }], [-36, 72]),   // Webb's spot clear
-        ...withSeats('labStool', [{ type: 'labBenchPhysics', x: 8 * 64, y: 48 * 64 }], [-36, 36]),
-        ...withSeats('labStool', [{ type: 'labBenchPhysics', x: 13 * 64, y: 46 * 64 }], [-36, 72]),
-        ...withSeats('labStool', [{ type: 'labBenchPhysics', x: 13 * 64, y: 48 * 64 }], [-36, 36]),
+        // off his spot); glassware and a sink at the ends of the east rows; the chalkboard, the
+        // apparatus case
+        { type: 'apparatusCase',   x:  6 * 64 + 32, y: 43 * 64 },
+        { type: 'chalkboard',      x: 13 * 64 + 20, y: 43 * 64 },   // east a little: the poster's slot by the door
+        // the bench tops by row: the base, the cart on its ramp; the pendulum, the coils
+        ...withSeats(LAB_STOOL, [{ type: 'labBenchPhysics', x: 8 * 64, y: 46 * 64, variant: 1 }], [-36, 72]),   // Webb's spot clear
+        ...withSeats(LAB_STOOL, [{ type: 'labBenchPhysics', x: 8 * 64, y: 48 * 64, variant: 3 }], [-36, 36]),
+        ...withSeats(LAB_STOOL, [{ type: 'labBenchPhysics', x: 13 * 64, y: 46 * 64, variant: 2 }], [-36, 72]),
+        ...withSeats(LAB_STOOL, [{ type: 'labBenchPhysics', x: 13 * 64, y: 48 * 64, variant: 4 }], [-36, 36]),
         { type: 'equipmentCabinet', x: 15 * 64 + 32, y: 46 * 64 - 8 },
         { type: 'labSink',         x: 15 * 64 + 32, y: 48 * 64 - 8 },
 
-        // Writing Center (cols 19-28, rows 43-48): shelves at the ends of the back wall, desks with
-        // chairs inside them, the whiteboard east of the back door, a sofa at the front
-        { type: 'shelf',           x: 19 * 64 + 32, y: 43 * 64 },
-        ...withSeats('officeChair', [20, 27].map(c => ({ type: 'desk', x: c * 64 + 32, y: 43 * 64 }))),
+        // Writing Center (cols 19-28, rows 43-48): the dictionary and a shelf at the ends of the back
+        // wall, the Macs on desks with chairs inside them, the whiteboard east of the back door, a
+        // sofa at the front; Casey's ASL poster over the west desk, the magazine rack over the east
+        // one (clear of the whiteboard, whose east edge is at 1701)
+        { type: 'dictionaryStand', x: 19 * 64 + 32, y: 43 * 64 },
+        ...withSeats(OFFICE_CHAIR, [20, 27].map(c => ({ type: 'desk', x: c * 64 + 32, y: 43 * 64, variant: 2 }))),
         { type: 'whiteboard',      x: 25 * 64 + 32, y: 43 * 64 },
-        { type: 'shelf',           x: 28 * 64 + 32, y: 43 * 64 },
-        { type: 'sofa',            x: 20 * 64 + 32, y: 48 * 64 + 56 },
+        { type: 'shelf',           x: 28 * 64 + 32, y: 43 * 64, variant: 11 },
+        { type: 'posterAsl',       x: 1322,         y: 43 * 64 + 2 },
+        { type: 'litmagRack',      x: 1750,         y: 43 * 64 + 2 },
+        { type: 'sofa',            x: 20 * 64 + 32, y: 48 * 64 + 56, variant: 12 },
 
         // Bio Lab (cols 40-50, rows 43-48): behind the station's bench on the back wall, two more
         // rows (45, 47) either side of a lane at cols 44-45, two stools at each, Jamal at the
-        // first; down the east wall the eyewash and an aquarium; specimen shelves
-        ...withSeats('labStool', [
-            { type: 'labBench',    x: 42 * 64,      y: 46 * 64 },
-            { type: 'labBench',    x: 42 * 64,      y: 48 * 64 },
-            { type: 'labBench',    x: 48 * 64,      y: 48 * 64 },
+        // first; down the east wall the eyewash and Maria's fry tank; the specimen jars
+        ...withSeats(LAB_STOOL, [
+            { type: 'labBench',    x: 42 * 64,      y: 46 * 64, variant: 1 },
+            { type: 'labBench',    x: 42 * 64,      y: 48 * 64, variant: 2 },   // a dissection
+            { type: 'labBench',    x: 48 * 64,      y: 48 * 64, variant: 3 },   // petri dishes under the lamp
         ], [-36, 36]),
-        ...withSeats('labStool', [{ type: 'labBench', x: 48 * 64, y: 46 * 64 }], [-36, 72]),   // Maria's spot clear
-        { type: 'shelf',           x: 50 * 64 + 32, y: 43 * 64 },
+        ...withSeats(LAB_STOOL, [{ type: 'labBench', x: 48 * 64, y: 46 * 64, variant: 4 }], [-36, 72]),   // Maria's spot clear; slides at the microscope
+        { type: 'specimenShelf',   x: 50 * 64 + 32, y: 43 * 64 },
         { type: 'eyewashStation',  x: 50 * 64 + 36, y: 46 * 64 - 8 },
-        { type: 'aquarium',        x: 50 * 64 + 32, y: 48 * 64 - 8 },
+        { type: 'fryTank',         x: 50 * 64 + 32, y: 48 * 64 - 8 },   // Maria's salmon fry
 
-        // Stats & Soc Sci (cols 6-15, rows 56-61): desks with chairs, the whiteboard, a shelf, a
-        // cabinet
-        { type: 'shelf',           x:  6 * 64 + 32, y: 56 * 64 },
-        ...withSeats('officeChair', [7, 8, 11].map(c => ({ type: 'desk', x: c * 64 + 32, y: 56 * 64 }))),
+        // Stats & Soc Sci, the stats reading room (cols 6-15, rows 56-61; design/collision.md §4): on
+        // the back wall a shelf, the texts and printed tables, a shelf of bound journals, the clock,
+        // the department typewriter, the whiteboard, a cabinet. No computers (1996: they're in the
+        // CS Lab)
+        { type: 'shelf',           x:  6 * 64 + 32, y: 56 * 64, variant: 4 },   // an office shelf
+        { type: 'statsBooks',      x:  7 * 64 + 32, y: 56 * 64, variant: 2 },   // mustard and sage binders
+        { type: 'cardSorter',      x:  8 * 64 + 52, y: 56 * 64 },   // the old shelf's place, 20 px east, clear of the binders
+        { type: 'wallClock',       x:  9 * 64 + 32, y: 56 * 64 + 2 },
+        { type: 'typewriterTable', x: 11 * 64 + 32, y: 56 * 64 },
         { type: 'whiteboard',      x: 13 * 64 + 32, y: 56 * 64 },
-        { type: 'filingCabinet',   x: 15 * 64 + 32, y: 56 * 64 },
+        { type: 'filingCabinet',   x: 15 * 64 + 32, y: 56 * 64, variant: 3 },   // olive
 
-        // Library: carrels on the back wall (no chairs: the stacks stand right in front of them),
-        // the circulation desk by the front door, a globe by the reading tables
-        { type: 'studyCarrel',     x: 25 * 64 + 24, y: 56 * 64 },
-        { type: 'studyCarrel',     x: 29 * 64 + 32, y: 56 * 64 },
-        { type: 'globe',           x: 23 * 64 + 28, y: 62 * 64 - 8 },
+        // Library: a carrel and the microfiche reader on the back wall (no chairs: the stacks stand
+        // right in front of them), the circulation desk by the front door, the newspaper sticks in
+        // the front-west corner, clear of col 20's lane from the back door
+        { type: 'studyCarrel',     x: 25 * 64 + 24, y: 56 * 64, station: 'study-carrel' },
+        { type: 'microficheReader', x: 29 * 64 + 32, y: 56 * 64 },
         { type: 'circulationDesk', x: 28 * 64,      y: 61 * 64 + 56 },
+        { type: 'newspaperRack',   x: 19 * 64 + 28, y: 62 * 64 - 8 },
 
         // CS Lab (cols 40-50, rows 56-61): the whiteboard between the station desks; two rows of
         // desks (58, 60) in pairs, each worked from the row south of it, row 57 the lane to the
         // stations and cols 45-46 the lane from the door
-        { type: 'whiteboard',      x: 46 * 64,      y: 56 * 64 },
-        ...withSeats('officeChair', [59, 61].flatMap(y => [40, 41, 43, 44, 47, 48].map(c =>
-            ({ type: 'desk', x: c * 64 + 32, y: y * 64 })))),
+        // Each desk's screen its own (csStation v2-v11, 13 of the 15 past the base); the banner over
+        // the whiteboard, based just in front of it; the cable runs on the floor from the server
+        // rack, between the desk rows and along the front; the minicomputer in the back-west corner,
+        // 7 px into the wall's inner face so it clears the first station's desk (moving the desk
+        // east instead would put its footprint on the back door's column, 42); the beanbag against
+        // the back wall east of the back door (cols 42 and 45-46 are the ways to the desks); the
+        // pizza box in the col 49 gap a row in from the front (the print tray's spot is (49, 61));
+        // the keyboards at the gap's head, beside the rack (in front of it, (50, 58), the rack hides them)
+        { type: 'csWhiteboard',    x: 46 * 64,      y: 56 * 64 },
+        { type: 'csBanner',        x: 46 * 64,      y: 56 * 64 + 8 },
+        ...withSeats(CS_CHAIR, [59, 61].flatMap((y, j) => [40, 41, 43, 44, 47, 48].map((c, i) =>
+            ({ type: 'csStation', x: c * 64 + 32, y: y * 64, variant: [[6, 1, 3, 11, 5, 7], [8, 4, 2, 9, 3, 6]][j][i] })))),
+        { type: 'csCableRuns',     x: 2560 + 344,   y: 3778 },
+        { type: 'minicomputer',    x: 40 * 64 + 27, y: 58 * 64 },
+        { type: 'beanbag',         x: 43 * 64 + 32, y: 57 * 64 - 8 },
+        { type: 'pizzaBox',        x: 49 * 64 + 32, y: 61 * 64 - 8 },
+        { type: 'keyboardCrate',   x: 49 * 64 + 32, y: 59 * 64 - 8 },
 
-        // Registration (cols 54-63, rows 56-61): chairs along the back wall to the west, and two
-        // rows of seats facing the counter west of the lane from the door; a rope line beside the
-        // lane, the rack and a cabinet, the clock; the water cooler and a ficus by the east wall
-        { type: 'waitingChairs',   x: 55 * 64 + 32, y: 57 * 64 },
-        ...[58, 60].flatMap(r => [54, 55, 56, 57].map(c => ({ type: 'seminarChair', x: c * 64 + 32, y: (r + 1) * 64 - 16 }))),
-        ...[60, 61, 62].map(c => ({ type: 'seminarChair', x: c * 64 + 32, y: 61 * 64 - 16 })),   // and east of it
-        { type: 'waterCooler',     x: 63 * 64 + 32, y: 60 * 64 - 8 },
+        // Registration (cols 54-63, rows 56-61; lists.md §2.4): linked benches in two rows either
+        // side of the lane from the front door (col 58), facing the counter; the rope at the head
+        // of the line, the ticket stand inside the door, the cooler and the ficus as one corner,
+        // the rack between window 60 and the back door; the schedule, a cabinet, the clock
+        ...[55 * 64 + 32, 60 * 64 + 32].flatMap(x => [59, 61].map(r => ({ type: 'waitingChairs', x, y: r * 64, variant: 2 }))),
+        { type: 'queueStanchions', x: 60 * 64,      y: 57 * 64 },
+        { type: 'takeANumber',     x: 57 * 64 + 32, y: 62 * 64 - 8 },
+        { type: 'waterCooler',     x: 62 * 64 + 32, y: 62 * 64 - 8 },
         { type: 'ficus',           x: 63 * 64 + 32, y: 62 * 64 - 8 },
-        { type: 'queueStanchions', x: 60 * 64,      y: 59 * 64 },
-        { type: 'formsRack',       x: 60 * 64 + 32, y: 56 * 64 },
+        { type: 'registrationRack', x: 61 * 64 + 32, y: 56 * 64 },
+        { type: 'registrationSchedule', x: 3616,    y: 56 * 64 + 2 },   // the quarter's, between the west windows
         { type: 'filingCabinet',   x: 63 * 64 + 32, y: 56 * 64 },
-        { type: 'wallClock',       x: 56 * 64 + 32, y: 56 * 64 + 2 },
+        { type: 'wallClock',       x: 3495,         y: 56 * 64 + 2 },   // the west end, the schedule in its place
 
         // Faculty Offices (cols 6-15, rows 67-75): office desks in pairs, two rows (70, 73) either
         // side of the door's column, each with its chair south of it; cubicle partitions between
         // the rows (row 72, behind the second row's desks), a bank of cabinets facing the
         // back-wall shelves
-        ...withSeats('officeChair', [71, 74].flatMap(y => [7, 9, 12, 14].map(c => ({ type: 'officeDesk', x: c * 64, y: y * 64 })))),
+        // the back row's four are the other faculty's (FACULTY_DESKS), the rest the base
+        ...[71, 74].flatMap(y => [7, 9, 12, 14].flatMap(c => withSeats({ ...OFFICE_CHAIR, variant: y === 71 ? FACULTY_CHAIRS[c] : 1 },
+            [{ type: 'officeDesk', x: c * 64, y: y * 64, variant: y === 71 ? FACULTY_DESKS[c] : ADJUNCT_DESKS[c] || 1 }]))),
         ...partitionRun(6, 9, 73 * 64 - 8),
         ...partitionRun(11, 13, 73 * 64 - 8),
-        { type: 'shelf',           x: 12 * 64 + 32, y: 67 * 64 },
-        { type: 'shelf',           x: 14 * 64 + 32, y: 67 * 64 },
+        { type: 'shelf',           x: 12 * 64 + 32, y: 67 * 64, variant: 11 },  // the office shelf in the room's mahogany
+        { type: 'deptMailboxes',   x: 14 * 64 + 32, y: 67 * 64 },
+        // the CS 101 pilot's hand-in box east of Marriott's desk, over the box's station, and his
+        // office-hours card west of it, between the desk and the filing cabinet
+        { type: 'handInBox',       x: 11 * 64 + 40, y: 67 * 64 + 2, station: 'hand-in-box' },
+        { type: 'officeHoursCard', x:  9 * 64 + 32, y: 67 * 64 + 2 },
         { type: 'filingCabinet',   x:  8 * 64 + 40, y: 67 * 64 },
-        { type: 'filingCabinet',   x: 15 * 64 + 32, y: 70 * 64 },
-        ...[12, 13, 14].map(c => ({ type: 'filingCabinet', x: c * 64 + 32, y: 69 * 64 })),   // a bank facing the shelves
+        ...[870, 914, 958, 1002].map(x => ({ type: 'filingCabinet', x, y: 69 * 64 })),   // one bank, shoulder to shoulder out from the east wall: the mail corner's divider
 
         // Campus Café (cols 19-28, rows 67-75): the menu board and pastry case either side of
-        // the counter, armchairs in the east corner
+        // the counter, the parol hung between the windows; the communal table in the south band
+        // (row 74, cols 20-22), the book-swap shelf on the west wall (rows 71-72); the reading
+        // corner in the east, half a cell in from the wall, so its pieces straddle cols 27-28: the
+        // armchairs either side of the coffee table on its rug, the rug's east edge on the wall
         { type: 'menuBoard',       x: 21 * 64 + 32, y: 67 * 64 },
         { type: 'pastryCase',      x: 25 * 64 + 16, y: 67 * 64 },
-        { type: 'armchair',        x: 28 * 64 + 32, y: 73 * 64 },
-        { type: 'armchair',        x: 28 * 64 + 32, y: 75 * 64 },
+        { type: 'cafeParol',       x: 23 * 64 + 32, y: 67 * 64 + 2 },
+        { type: 'cafeCommunalTable', x: 21 * 64 + 32, y: 75 * 64 - 6 },
+        { type: 'cafeBookSwap',    x: 19 * 64 + 22, y: 73 * 64 - 8 },
+        { type: 'cafeRug',         x: 29 * 64 - 68, y: 74 * 64 - 74 },
+        { type: 'armchair',        x: 28 * 64,      y: 73 * 64, variant: 4 },   // brown leather
+        { type: 'cafeCoffeeTable', x: 28 * 64,      y: 74 * 64 - 12 },
+        { type: 'armchair',        x: 28 * 64,      y: 75 * 64, variant: 4 },
 
         // Lecture Hall: the screen and clock on the board wall, the lectern beside the board, the
         // projector cart in the aisle; the lecturer's floor is rows 67-68, so the rolling board
         // and a bin stand at its east end
         { type: 'pulldownScreen',  x: 43 * 64,      y: 67 * 64 + 2 },
-        { type: 'wallClock',       x: 53 * 64,      y: 67 * 64 + 2 },
+        { type: 'wallClock',       x: 52 * 64 + 32, y: 67 * 64 + 2 },
         { type: 'lectern',         x: 49 * 64 + 32, y: 69 * 64 },
         { type: 'projectorCart',   x: 48 * 64,      y: 72 * 64 },
         { type: 'rollingWhiteboard', x: 55 * 64 + 32, y: 69 * 64 - 8 },
         { type: 'wasteBin',        x: 55 * 64 + 40, y: 70 * 64 - 8 },
 
-        // Bookstore (cols 5-14, rows 82-86): two pairs of shelves either side of the register, and
-        // in front of each a free-standing shelf, so row 82 is an aisle between them
-        { type: 'shelf',           x:  6 * 64,      y: 82 * 64 },
-        { type: 'shelf',           x:  7 * 64 + 32, y: 82 * 64 },
-        { type: 'shelf',           x: 12 * 64,      y: 82 * 64 },
-        { type: 'shelf',           x: 13 * 64 + 32, y: 82 * 64 },
-        { type: 'shelf',           x:  7 * 64,      y: 83 * 64 + 40 },
-        { type: 'shelf',           x: 13 * 64,      y: 83 * 64 + 40 },
+        // Bookstore (cols 5-14, rows 82-86; lists.md §2.4): two pairs of retail bays either side of
+        // the register (v5 and v10 mixed, so none repeats the one beside it); in front of them a
+        // shelving row (the island, Ruth's barrister case, the textbook bins) and the returns cart
+        // at its west end, an aisle, and one display at the door: the spinners, the two tables,
+        // the Wonderwood rack. Ruth reaches the floor through (7, 83)
+        { type: 'shelf',           x:  6 * 64,      y: 82 * 64, variant: 5 },
+        { type: 'shelf',           x:  7 * 64 + 32, y: 82 * 64, variant: 10 },
+        { type: 'shelf',           x: 12 * 64,      y: 82 * 64, variant: 10 },
+        { type: 'shelf',           x: 13 * 64 + 32, y: 82 * 64, variant: 5 },
+        { type: 'islandBookshelf', x:  6 * 64,      y: 84 * 64 - 8 },
+        { type: 'barristerCase',   x: 11 * 64 + 48, y: 83 * 64 + 40 },
+        { type: 'textbookBins',    x: 13 * 64 + 12, y: 84 * 64 - 8 },
+        { type: 'returnsCart',     x:  5 * 64 + 32, y: 85 * 64 - 8 },
+        { type: 'cardSpinner',     x:  8 * 64 + 28, y: 86 * 64 - 8 },
+        { type: 'spinnerRack',     x: 10 * 64 + 24, y: 86 * 64 - 8 },
+        { type: 'bookTable',       x:  8 * 64,      y: 86 * 64 + 56 },
+        { type: 'bookTable',       x: 11 * 64,      y: 86 * 64 + 56 },
+        { type: 'wonderwoodRack',  x: 13 * 64 + 32, y: 87 * 64 - 8 },
 
         // Sandwich Shop (cols 42-51, rows 82-86): two tables either side of the door
-        { type: 'cafeTable',       x: 43 * 64 + 32, y: 86 * 64 },
-        { type: 'cafeTable',       x: 50 * 64 + 32, y: 86 * 64 },
+        { type: 'cafeTable',       x: 43 * 64 + 32, y: 86 * 64, variant: 1 },   // the base: v2 and v3 are the café's
+        { type: 'cafeTable',       x: 50 * 64 + 32, y: 86 * 64, variant: 1 },
 
         // The old hotel: its key pigeonholes still on the back wall
         { type: 'mailPigeonholes', x: 22 * 64 + 32, y: 82 * 64 + 2 },
+        { type: 'luggageCart',     x: 27 * 64 + 32, y: 85 * 64 - 8 },   // under its sheet, against the east wall
 
         // ── P2 room props (§6.6) ─────────────────────────────────────────
         // Tall pieces stand on back or side walls, never against the front sill
         // The Ballast: the band's stage in the front corner by the jukebox, stools at the bar
         // west of its station, the dartboard on the back wall between the sign and the bell
         { type: 'pubStage',        x: 27 * 64 + 32, y: 35 * 64 - 4 },
-        ...[26 * 64 + 20, 27 * 64, 27 * 64 + 44].map(x => ({ type: 'barStool', x, y: 32 * 64 - 12 })),
-        { type: 'dartboard',       x: 23 * 64,      y: 30 * 64 + 2 },
+        ...[26 * 64 + 20, 27 * 64, 27 * 64 + 44].map(x => ({ type: 'barStool', x, y: 32 * 64 - 12, variant: 2 })),
+        { type: 'dartboard',       x: 23 * 64 - 8,  y: 30 * 64 + 2 },   // 8 px west, clear of window 23's frame
 
         // Physics Lab: the oscilloscope cart behind Webb, the Van de Graaff in the east corner,
         // the optics table under the whiteboard, a row in front of the benches
@@ -695,12 +901,17 @@ const CAMPUS = {
 
         // Writing Center: a tutoring table in front of each tutor and a third at the front east,
         // the sign-in stand by the door; armchairs round the sofa make a lounge in the west corner
-        ...tutoringTable(21 * 64, 47 * 64 - 8),     // Okafor's, her chair the east front one
-        ...tutoringTable(26 * 64, 46 * 64 - 8),     // Casey's, the same
-        ...tutoringTable(27 * 64, 48 * 64 - 8),
+        // (walnut: Okafor's the marked-up draft, Casey's the notebook, the third bare)
+        ...tutoringTable(21 * 64, 47 * 64 - 8, 2, 3),     // Okafor's, her chair the east front one
+        ...tutoringTable(26 * 64, 46 * 64 - 8, 3, 3),     // Casey's, the same
+        ...tutoringTable(27 * 64, 48 * 64 - 8, 4, 3),
         { type: 'signinStand',     x: 24 * 64 + 20, y: 49 * 64 - 12 },
-        { type: 'armchair',        x: 22 * 64 + 32, y: 49 * 64 - 8 },
-        { type: 'armchair',        x: 19 * 64 + 32, y: 48 * 64 - 8 },
+        { type: 'writingRug',      x: 1216 + 120,   y: 3000 },   // under the sofa and both armchairs
+        { type: 'armchair',        x: 22 * 64 + 32, y: 49 * 64 - 8, variant: 8 },   // wingbacks, oxblood
+        { type: 'armchair',        x: 19 * 64 + 32, y: 48 * 64 - 8, variant: 8 },
+        // the tea cart beside the sofa, north of the east armchair (between that armchair and the
+        // sign-in stand is the front door's column, 23)
+        { type: 'teaCart',         x: 22 * 64 + 32, y: 48 * 64 - 8 },
         { type: 'rollingWhiteboard', x: 28 * 64 + 28, y: 46 * 64 - 8 },   // beside Mei's table
 
         // Bio Lab (windows at cols 45, 47, 49): the skeleton and the fridge west of the back door,
@@ -709,15 +920,26 @@ const CAMPUS = {
         { type: 'labFridge',       x: 41 * 64 + 32, y: 43 * 64 },
         { type: 'fumeHood',        x: 48 * 64 + 32, y: 43 * 64 },
 
-        // Stats & Soc Sci: Nair's seminar table, two tutoring tables end to end in front of her;
-        // west of the door's column the data room, desks in two rows with the printer at the end
-        ...tutoringTable(13 * 64, 60 * 64 - 8),     // Nair's, her chair the west front one
-        ...tutoringTable(15 * 64, 60 * 64 - 8),
-        ...withSeats('officeChair', [59, 61].flatMap(y => [6, 7, 8].map(c => ({ type: 'desk', x: c * 64 + 32, y: y * 64 })))),
-        { type: 'laserPrinter',    x:  9 * 64 + 28, y: 59 * 64 - 8 },
+        // Stats & Soc Sci: Nair's seminar table in two halves on two tutoring tables' places, its
+        // two front chairs hers at (12, 59) and one at (14, 59); west of the door's column a quiet
+        // table for work by hand, its footprint in row 59 (cols 7-8), two seminar chairs either side
+        // of it, on the room's rug centred on them; the Galton board at (11, 57); the map chest
+        // against the west wall in the SW corner, the ficus in the SE corner
+        { type: 'seminarTableW',   x: 13 * 64,      y: 60 * 64 - 64 },
+        { type: 'seminarTableE',   x: 15 * 64,      y: 60 * 64 - 64 },
+        { type: 'tutoringChairL',  x: 13 * 64 - 31, y: 60 * 64 - 8, variant: 2 },   // Nair's
+        { type: 'tutoringChairL',  x: 15 * 64 - 31, y: 60 * 64 - 8, variant: 2 },
+        { type: 'statsRug',        x: 8 * 64,       y: 57 * 64 + 48 },
+        { type: 'readingTable',    x: 8 * 64,       y: 60 * 64 - 8 },
+        ...[58, 60].flatMap(r => [7, 8].map(c => ({ type: 'seminarChair', x: c * 64 + 32, y: (r + 1) * 64 - 16, variant: 2 }))),
+        { type: 'galtonBoard',     x: 11 * 64 + 32, y: 58 * 64 - 8 },
+        { type: 'mapChest',        x: 6 * 64 + 46,  y: 62 * 64 - 8 },
+        { type: 'ficus',           x: 15 * 64 + 32, y: 62 * 64 - 8 },
 
-        // CS Lab: a printer in the front corner, the server rack on the east wall
-        { type: 'laserPrinter',    x: 50 * 64 + 28, y: 62 * 64 - 8 },
+        // CS Lab: the print station in the front corner, its tray worked from the cell west of it
+        // (PILOT.PRINT_ROOM; its footprint just col 50, so that cell stays open), the server rack
+        // on the east wall
+        { type: 'printStation',    x: 50 * 64 + 32, y: 62 * 64 - 8, station: 'print-tray' },
         { type: 'serverRack',      x: 50 * 64 + 32, y: 60 * 64 - 4 },
 
         // Faculty Offices: the coat rack by the back door; down the east wall the coffee counter
@@ -734,21 +956,16 @@ const CAMPUS = {
 
         // Campus Café: a plant in the front corner, high-tops along the east wall
         { type: 'housePlant',      x: 19 * 64 + 28, y: 76 * 64 - 8 },
-        { type: 'hightopTable',    x: 28 * 64 + 32, y: 69 * 64 - 8 },
-        { type: 'hightopTable',    x: 28 * 64 + 32, y: 71 * 64 - 8 },
+        { type: 'hightopTable',    x: 28 * 64 + 32, y: 69 * 64 - 8, variant: 2 },   // the café's green
+        { type: 'hightopTable',    x: 28 * 64 + 32, y: 71 * 64 - 8, variant: 2 },
 
-        // Bookstore: the spinner and the magazine rack by the side walls, the bins between; a low
-        // island of books in front of the west shelves, the card spinner beside it
-        { type: 'spinnerRack',     x:  5 * 64 + 24, y: 86 * 64 - 8 },
-        { type: 'islandBookshelf', x:  7 * 64,      y: 86 * 64 - 8 },
-        { type: 'cardSpinner',     x:  8 * 64 + 28, y: 86 * 64 - 8 },
-        { type: 'textbookBins',    x: 12 * 64,      y: 86 * 64 - 8 },
+        // Bookstore: the magazine rack on the east wall (the rest with the room, above)
         { type: 'magazineRack',    x: 14 * 64 + 32, y: 85 * 64 - 8 },
 
         // Sandwich Shop: the window counter and its stools on the back wall to the west, the
         // cooler on the east wall, the chip rack by the counter
         { type: 'windowCounter',   x: 43 * 64 + 32, y: 82 * 64 },
-        ...[42 * 64 + 40, 43 * 64 + 32, 44 * 64 + 24].map(x => ({ type: 'barStool', x, y: 82 * 64 + 44 })),
+        ...[42 * 64 + 40, 43 * 64 + 32, 44 * 64 + 24].map(x => ({ type: 'barStool', x, y: 82 * 64 + 44, variant: 1 })),
         { type: 'drinksCooler',    x: 51 * 64 + 30, y: 85 * 64 - 8 },   // on the east wall, below the roofline (audit #19)
         { type: 'chipRack',        x: 45 * 64 + 32, y: 85 * 64 - 8 },
 
@@ -788,8 +1005,8 @@ const CAMPUS = {
         // Customs Plaza: benches and the bike rack either side, a planter each side of the walk's
         // mouth on Cascade, the fountain; cols 33-36, the line down the stairs, stay clear
         { type: 'bikeRack',        x: 32 * 64,      y: 82 * 64 - 8 },
-        { type: 'parkBench',       x: 32 * 64,      y: 84 * 64 - 8 },
-        { type: 'parkBench',       x: 38 * 64,      y: 84 * 64 - 8 },
+        { type: 'parkBench',       x: 32 * 64,      y: 84 * 64 - 8, variant: 1 },
+        { type: 'parkBench',       x: 38 * 64,      y: 84 * 64 - 8, variant: 1 },
         { type: 'drinkingFountain', x: 37 * 64 + 32, y: 86 * 64 - 8 },
         { type: 'planter',         x: 32 * 64 + 32, y: 88 * 64 - 8 },
         { type: 'planter',         x: 37 * 64 + 32, y: 88 * 64 - 8 },
@@ -797,7 +1014,8 @@ const CAMPUS = {
         // The Esplanade: benches looking over the water, clear of the gangways and the quay
         // on the Esplanade's north row, each a col clear of the lamps, rings and bollards on its
         // south row, so the two-row walk stays open (tools/street_check.js)
-        ...[6, 19, 54, 61].map(c => ({ type: 'parkBench', x: c * 64, y: 96 * 64 - 8 })),
+        // silvered by the salt air, the two at the ends the oldest, with memorial plaques (lists.md §1)
+        ...[[6, 3], [19, 2], [54, 2], [61, 3]].map(([c, variant]) => ({ type: 'parkBench', x: c * 64, y: 96 * 64 - 8, variant })),
     ],
 
     // Player start: Spruce Street outside the dorm, beside Jordan for the Day 0 greeting
@@ -817,7 +1035,7 @@ function houseFronts(level) {
         const mail = door + ((h & 4) ? 1 : -1);
         props.push({ type: 'porch', x: door * ts + ts / 2, y: (r + 1) * ts + 36 });
         if (lot.setback === 0) continue;
-        props.push({ type: 'mailbox', x: mail * ts + ts / 2, y: street * ts - 2 });
+        props.push({ type: 'mailbox', x: mail * ts + ts / 2, y: street * ts - 2, variant: HOME_PIECES[lot.finish].mailbox });
         if ((h & 3) === 0) {
             // An unfenced yard has a hedge along its front instead, a segment every two cols
             // clear of the path and the mailbox, clipped or laurel by the yard
@@ -842,9 +1060,12 @@ CAMPUS.props.push(...houseFronts(CAMPUS));
 function lotFence({ c, r, w, h, gate }) {
     const ts = 64, y = r * ts + 48;
     const props = [];
+    // every other panel plain, the rest a sign and brambles in turn, and one of those torn (only one a run)
+    const odd = Array.from({ length: w >> 1 }, (_, i) => c + 2 * i + 1), torn = odd[cellHash(c, r) % odd.length];
     for (let col = c; col < c + w; col++) {
         if (col === gate) continue;
-        props.push({ type: 'chainlinkFence', x: col * ts + ts / 2, y });
+        const variant = (col - c) % 2 === 0 ? 1 : col === torn ? 3 : [2, 4][(col - c - 1) / 2 % 2];
+        props.push({ type: 'chainlinkFence', x: col * ts + ts / 2, y, variant });
         if (col + 1 === gate || col + 1 === c + w) props.push({ type: 'chainlinkPost', x: (col + 1) * ts - 5, y });
     }
     props.push({ type: 'forSaleSign', x: (gate - 1) * ts + ts / 2, y: (r + 1) * ts + 48 });
@@ -857,10 +1078,13 @@ function lotFence({ c, r, w, h, gate }) {
 }
 CAMPUS.props.push(...VACANT_LOTS.flatMap(lotFence));
 
-// A doormat outside every street door that has no porch (a house's porch is its step; audit #7)
+// A doormat outside every street door that has no porch (a house's porch is its step; audit #7):
+// the campus mat (5) at the academic doors (CAMPUS_MAT), a home's its own (HOME_PIECES), else the base
+const CAMPUS_MAT = ['Physics Lab', 'Writing Center', 'Stats & Soc Sci', 'Library', 'Faculty Offices', 'Bio Lab', 'CS Lab', 'Registration', 'Lecture Hall'];
 CAMPUS.props.push(...CAMPUS.buildings.filter(b => b.name !== 'House').flatMap(b => {
     const d = streetDoors(CAMPUS, b);
-    return d ? d.cols.map(c => ({ type: 'doormat', x: c * 64 + 32, y: d.front ? (d.row + 1) * 64 + 4 : d.row * 64 - 24 })) : [];
+    const variant = CAMPUS_MAT.includes(b.name) ? 5 : (HOME_PIECES[b.finish] || {}).doormat || 1;
+    return d ? d.cols.map(c => ({ type: 'doormat', x: c * 64 + 32, y: d.front ? (d.row + 1) * 64 + 4 : d.row * 64 - 24, variant })) : [];
 }));
 
 // The Esplanade's railing along the top of the seawall, open at each gangway (the cell where a
@@ -919,7 +1143,7 @@ const HOME_FURNITURE = {
     // The desk and its chair out from the west wall, a plant in the front corner
     Condo: room => [
         ...HOME_FURNITURE.home(room),
-        ...withSeats('officeChair', [{ type: 'officeDesk', x: (room.x0 + 1) * 64, y: (room.y0 + 3) * 64 - 8 }]),
+        ...withSeats(OFFICE_CHAIR, [{ type: 'officeDesk', x: (room.x0 + 1) * 64, y: (room.y0 + 3) * 64 - 8 }]),
         { type: 'housePlant', x: (room.x0 + room.w - 1) * 64 + 32, y: (room.y0 + 5) * 64 - 8 },
     ],
     // Grads two to a flat (`beds` on the lot says otherwise), a bed and desk each at either end,
@@ -927,10 +1151,10 @@ const HOME_FURNITURE = {
     // one has a reading corner where the second bed would be
     'Student Apts': ({ x0, y0, w, door, beds }) => [
         { type: 'bed',  x: x0 * 64 + 32,       y: (y0 + 1) * 64 },
-        ...withSeats('officeChair', [{ type: 'desk', x: (x0 + 1) * 64 + 32, y: y0 * 64 }]),
+        ...withSeats(OFFICE_CHAIR, [{ type: 'desk', x: (x0 + 1) * 64 + 32, y: y0 * 64, variant: 1 }]),
         ...(beds > 1 ? [
             { type: 'bed',  x: (x0 + w - 1) * 64 + 32, y: (y0 + 1) * 64 },
-            ...withSeats('officeChair', [{ type: 'desk', x: (x0 + w - 2) * 64 + 32, y: y0 * 64 }]),
+            ...withSeats(OFFICE_CHAIR, [{ type: 'desk', x: (x0 + w - 2) * 64 + 32, y: y0 * 64, variant: 1 }]),
         ] : readingCorner(x0 + w - 2, y0 + 1, 'ficus')),
         { type: 'shelf',        x: door * 64 + 32,         y: y0 * 64 },
         { type: 'sofa',         x: (x0 + 2) * 64,          y: (y0 + 5) * 64 - 8 },
@@ -959,9 +1183,8 @@ CAMPUS.props.push(...LARCH_HILL.flatMap(lot => {
                    door: lot.col + Math.floor((lot.width - 1) / 2), beds: lot.beds || 2 };
     const props = HOME_FURNITURE[lot.empty ? 'empty' : lot.name](room);
     const along = LARCH_HILL.filter(l => l.street === lot.street).indexOf(lot);
-    if (along % 2 === 0) return props;
     const mid = (room.x0 + room.w / 2) * 64;
-    return props.map(p => ({ ...p, x: 2 * mid - p.x }));
+    return homePieces(lot, along % 2 === 0 ? props : props.map(p => ({ ...p, x: 2 * mid - p.x })));
 }));
 
 // Each resident's own things (audit #5), placed after the mirroring, in cells each home leaves
@@ -969,25 +1192,45 @@ CAMPUS.props.push(...LARCH_HILL.flatMap(lot => {
 const inCell = (c, r) => ({ x: c * 64 + 32, y: (r + 1) * 64 - 8 });   // a floor piece standing in cell (c, r)
 CAMPUS.props.push(
     { type: 'crtManuals',      ...inCell(8, 9) },                                   // Marriott, House 1
-    { type: 'telescope',       ...inCell(13, 9) },                                  // Webb, House 2
+    { type: 'homeComputerDesk', x: 5 * 64 + 10, y: 5 * 64 },                     //   where the TV stood, between the shelf and the counter
+    { ...OFFICE_CHAIR,         x: 5 * 64 + 10,  y: 5 * 64 + 32 },                //   its chair, on the rug
+    { type: 'telescope',       x: 19 * 64 + 32, y: 10 * 64 - 8 },                // Webb, House 2: in front of the armchair, on the rug
     { type: 'framedEquation',  x: 21 * 64 + 32, y: 6 * 64 + 2 },                 //   over the bed
+    { type: 'uprightPiano',    x: 17 * 64 + 32, y: 6 * 64 },                     //   where the TV stood, between windows 16 and 18
     { type: 'loom',            ...inCell(26, 5), x: 27 * 64 },                     // Ruth, House 3: half a cell east, clear of the wider double bed
-    { type: 'bandPosterA',     x: 41 * 64,      y: 4 * 64 + 2 },                 // Chebib, House 4
-    { type: 'bandPosterB',     x: 43 * 64 + 24, y: 4 * 64 + 2 },
+    { type: 'bookPiles',       x: 1795,         y: 372 },                          //   between the loom and the rug
+    { type: 'woodStove',       x: 31 * 64 + 32, y: 6 * 64 - 8 },                 //   at the kitchen end, the table beside it
+    { type: 'bandPosterA',     x: 42 * 64 + 32, y: 4 * 64 + 2 },                 // Chebib, House 4: over the TV,
+    { type: 'bandPosterB',     x: 40 * 64 + 32, y: 4 * 64 + 2 },                 //   over the counter, between his windows
     { type: 'aquarium',        ...inCell(38, 8) },
+    { type: 'lpStack',         x: 40 * 64 + 2,  y: 440 },                          //   leaning on the armchair's west side
     { type: 'bicycle',         x: 55 * 64 + 32, y: 11 * 64 - 8 },                 // Owen, House 5
-    { type: 'picnicCooler',    ...inCell(52, 10) },
-    { type: 'whiteboardModel', x: 9 * 64,       y: 21 * 64 - 8 },                // Nair, Condo 1
+    { type: 'picnicCooler',    ...inCell(51, 7) },                                  //   beside the bed's foot, under the rods
+    { type: 'rodRack',         x: 50 * 64 + 56, y: 6 * 64 + 2 },                 //   over the bed's head, the west corner
+    { type: 'whiteboardModel', x: 9 * 64 - 4,   y: 22 * 64 - 8 },                // Nair, Condo 1: in the front corner, clear of the dinette
     { type: 'typewriterTable', ...inCell(18, 21) },                                 // Okafor, Condo 2
+    { type: 'newspaperStack',  x: 17 * 64 + 44, y: 22 * 64 - 8 },                //   west of the typewriter
+    { type: 'indexCardBoard',  x: 20 * 64 + 20, y: 19 * 64 + 2 },                //   over the bed's head, the shelf to the east wall
     { type: 'ficus',           ...inCell(31, 20) },                                 // Reyes, Condo 3: plants
     { type: 'housePlant',      ...inCell(25, 21) },
-    { type: 'monitorCans',     ...inCell(41, 19) },                                 // Sam, Apt A
+    { type: 'monitorCans',     ...inCell(41, 19) },                                 // Sam, Apt A: in front of his PC
+    { type: 'pcOnCrates',      x: 41 * 64 + 32, y: 19 * 64 },                    //   on the wall's base, between the desks
     { type: 'seedcapRack',     x: 45 * 64 + 32, y: 19 * 64 + 2 },                // Travis, Apt A
-    { type: 'statsBooks',      ...inCell(44, 19) },
-    { type: 'fieldBoots',      ...inCell(51, 18) },                                 // Maria, Apt B
+    { type: 'statsBooks',      ...inCell(44, 19), variant: 1 },
+    { type: 'fieldBoots',      ...inCell(55, 21) },                                 // Maria, Apt B: inside the door
     { type: 'aquarium',        ...inCell(53, 17) },                                 //   her terrarium
     { type: 'easel',           ...inCell(55, 17) },                                 // Casey, Apt B
-    { type: 'chessTable',      ...inCell(66, 21) },                                 // Dmitri, Apt C
+    { type: 'phoneTable',      ...inCell(57, 19) },                                 //   her TTY on a table of its own, by the east wall, (57, 20–21) left open
+    { type: 'ttyPhone',        ...inCell(57, 19) },
+    { type: 'chessTable',      ...inCell(63, 19) },                                 // Dmitri, Apt C: beside the armchair, his reading end
+    // the second pass (lists.md §2.4)
+    { type: 'hangingPothos',   x: 1810,         y: 18 * 64 + 2 },                 // Dani, Condo 3: in window 28, between the shelf and the counter
+    { type: 'spoolTable',      x: 44 * 64 + 48, y: 23 * 64 - 8 },                 // Apt A: in front of the futon, Travis's spot (44, 21) open
+    { type: 'doorbellLight',   x: 3560,         y: 17 * 64 + 2 },                 // Apt B: beside the shelf over the door's column, clear of window 56
+    { type: 'caseyManuscript', x: 54 * 64 + 32, y: 20 * 64 - 4 },                 //   Casey's book in chapter piles, (53-55, 19)
+    { type: 'shortwaveRadio',  x: 4230,         y: 18 * 64 },                     // Dmitri, Apt C: on his desk
+    { type: 'mokaGrinder',     x: 63 * 64 + 32, y: 23 * 64 - 8 },                 //   on the mini-fridge
+    { type: 'washingLine',     x: 42 * 64 + 32, y: 16 * 64 - 2 },                 // the flats' yard: behind Apt A, clear of its wall's top
 );
 
 // ── New assets A: the street (design/new-assets.md, rank A) ──────────────────────────────────────
@@ -1050,7 +1293,7 @@ function streetDecals(level, season, weather) {
 
     // Sidewalk wear
     const WEAR = ['wearCrack', 'wearPatch', 'wearStain'];
-    for (const r of [12, 13, 25, 26, 38, 39, 88]) for (let c = 0; c < cols; c++) {   // the asphalt's wear: its own art, to come
+    for (const r of level.sidewalkRows) for (let c = 0; c < cols; c++) {   // the asphalt's wear: its own art, to come
         const h = cellHash(c + 313, r);
         if (tiles[r][c] === T.PATH && free(c, r) && h % 10 === 0) at(WEAR[(h >>> 4) % 3], c, r);
     }
@@ -1150,8 +1393,9 @@ CAMPUS.props.push(
     // A6 the flag on its own pole at the Customs House, on the quay's south row
     { type: 'flagpole', x: 41 * 64 + 32, y: 102 * 64 - 12 },
     { type: 'flagUs',   x: 41 * 64 + 32, y: 102 * 64 - 12 + 2 },
-    // A7 four cars nose-in in the Ballast lot, either side of the gate's lane (col 14)
-    ...[['carWagon', 11], ['carHatchback', 13], ['carPickup', 16], ['carSedan', 18]].map(([type, c]) =>
+    // A7 four cars nose-in in the Ballast lot, either side of the gate's lane (col 14): the van, the
+    // yellow 4x4 (the map's one), the box van and a sedan
+    ...[['carPassengerVan', 11], ['carSuv', 13], ['carBoxVan', 16], ['carSedan', 18]].map(([type, c]) =>
         ({ type, x: c * 64, y: 33 * 64 - 6 })),
 );
 
@@ -1163,7 +1407,7 @@ CAMPUS.props.push(
 CAMPUS.critterSeeds = {
     crow: [[12, 51], [21, 52], [31, 46], [16, 31], [11, 34], [59, 17], [3, 11]],
     gull: [
-        ...[10 * 64 + 6, 18 * 64 - 6, 47 * 64 + 6, 61 * 64 - 6].map(x => ({ x, y: 99 * 64 - 2 - 128, safe: true })),   // pilings
+        ...[10 * 64 + 6, 18 * 64 - 6, 47 * 64 + 6, 61 * 64 - 6].map(x => ({ x, y: 99 * 64 - 2 - 128, safe: true, piling: true })),   // pilings (the cormorants' too)
         ...[21, 55].map(c => ({ x: c * 64 + 2, y: 97 * 64 + 8 - 92, safe: true })),                                   // railing posts
         { x: 29 * 64 + 40, y: 101 * 64 + 40 },                                                                        // the quay
     ],
@@ -1191,7 +1435,7 @@ CAMPUS.props.push(...curbsideCarts(CAMPUS));
 const brambles = [];
 CAMPUS.tiles.forEach((row, r) => row.forEach((t, c) => {
     const h = cellHash(c + 59, r);
-    if (r >= 38 && r <= 76 && (c <= 3 || c >= 66) && t === params.TILES.GRASS && h % 6 === 0)
+    if (SIDE_LOTS.some(l => c >= l.c && c < l.c + l.w && r >= l.r && r < l.r + l.h) && t === params.TILES.GRASS && h % 6 === 0)
         brambles.push({ type: (h >>> 4) & 1 ? 'brambleA' : 'brambleB', x: c * 64 + 32 + (h >>> 8) % 17 - 8, y: (r + 1) * 64 - 8 });
 }));
 CAMPUS.props.push(...brambles,
@@ -1209,10 +1453,12 @@ CAMPUS.props.push(...brambles,
     { type: 'navBuoy', x: 45 * 64 + 32, y: 104 * 64 },
     { type: 'skiff',   x: 18 * 64 + 40, y: 100 * 64 - 8 },
     { type: 'kayak',   x: 49 * 64 + 32, y: 99 * 64 + 2 },     // on the tug pier's float: the boat covers its own
-    // B10 the edges: a nurse log in each lot beside the woods (in the woods the trees hide it),
-    // mushrooms by it, mossy boulders in the lots
+    // B10 the edges: two nurse logs in each lot beside the woods (in the woods the trees hide
+    // them), the shorter with its hemlock seedlings (lists.md §3), mushrooms by one, mossy boulders
     { type: 'nurseLog',  x: 2 * 64 + 16,  y: 48 * 64 - 8 },
     { type: 'nurseLog',  x: 67 * 64 + 32, y: 68 * 64 - 8 },
+    { type: 'nurseLogSeedlings', x: 2 * 64 + 16,  y: 76 * 64 - 8 },    // in the brambles' gaps
+    { type: 'nurseLogSeedlings', x: 67 * 64 + 24, y: 61 * 64 - 8 },   // by the border's firs, clear of its maples' crowns
     { type: 'mushrooms', x: 3 * 64 + 40,  y: 48 * 64 + 10 },
     { type: 'mushrooms', x: 66 * 64 + 20, y: 68 * 64 + 10 },
     { type: 'mossyBoulder', x: 2 * 64 + 32,  y: 44 * 64 - 8 },
@@ -1226,7 +1472,7 @@ CAMPUS.props.push(...brambles,
     { type: 'clusterMailbox', x: 1 * 64 + 32,  y: 25 * 64 - 6 },
     { type: 'raisedBed',      x: 25 * 64 + 32, y: 11 * 64 - 8 },
     { type: 'raisedBed',      x: 39 * 64 + 32, y: 11 * 64 - 8 },
-    // The University of Wonderwood's W at the stair head, on the stairs' axis (between cols 34
+    // Wonderwood University's W at the stair head, on the stairs' axis (between cols 34
     // and 35), its footprint cols 34-35 of row 9, rows 10-11 its open forecourt (§8.1)
     { type: 'wMonument',      x: 35 * 64,      y: 10 * 64 },
     // B12 the entrance sign east of the top flight's foot (the design's (31, 38) holds the
@@ -1247,14 +1493,23 @@ CAMPUS.props.push(...brambles,
 
     // ── New assets C: the rooms (rank C) ─────────────────────────────────────────────────────
     { type: 'backBar',            x: 27 * 64 + 48, y: 30 * 64 },          // The Ballast, behind the bar
-    { type: 'posterPeriodicTable', x: 43 * 64 + 32, y: 43 * 64 + 2 },      // Bio Lab back wall
+    { type: 'waders',             x: 2764,         y: 43 * 64 + 2 },      // Bio Lab back wall, by the back door (col 42)
+    { type: 'posterSalmonCycle',  x: 43 * 64 + 98, y: 43 * 64 + 2 },      //   66 px east of the periodic table's old place, leaving the waders room
     { type: 'posterEmSpectrum',    x: 11 * 64 + 36, y: 43 * 64 + 2 },      // Physics Lab back wall, between the door and the board
-    { type: 'floppyBoxes',        x: 41 * 64 + 12, y: 59 * 64 + 1 },      // CS Lab, on a desk
+    { type: 'posterNetworkMap',   x: 40 * 64 + 32, y: 56 * 64 + 2 },      // CS Lab back wall, west end
     { type: 'signY2kReady',       x: 49 * 64 + 32, y: 56 * 64 + 2 },      // CS Lab back wall
-    { type: 'takeANumber',        x: 57 * 64 + 16, y: 58 * 64 - 8 },      // Registration, by the counter
     { type: 'signNowServing',     x: 58 * 64 + 32, y: 56 * 64 + 2 },      //   over the counter
-    { type: 'bookReturn',         x: 25 * 64 + 32, y: 63 * 64 + 1 },      // Library front, by the door
+    { type: 'bookReturn',         x: 25 * 64 + 32, y: 63 * 64 + 1, station: 'book-return' },      // Library front, by the door
     { type: 'diplomaBlack',       x: 10 * 64 + 16, y: 67 * 64 + 2 },      // Faculty Offices back wall
     { type: 'diplomaWood',        x: 11 * 64,      y: 67 * 64 + 2 },
     { type: 'lavaLamp',           x: 55 * 64 + 56, y: 30 * 64 + 1 },      // the dorm room, on a desk
 );
+
+// Seats with something left on them (ASSETS, the indoor repeats), named on seats nobody sits in: the
+// Lecture Hall's back rows (no station, and none sat in over a simulated week) and lab stools away
+// from the stations' (the Bio Lab's alone takes the lab coat). The CS Lab's are the crowd's, so none
+const LEFT_ON = {
+    'classroomChair 2784 4792': 2, 'classroomChair 3360 4664': 3,
+    'labStool 868 3104': 2, 'labStool 2724 3104': 3,
+};
+CAMPUS.props = CAMPUS.props.map(p => LEFT_ON[`${p.type} ${p.x} ${p.y}`] ? { ...p, variant: LEFT_ON[`${p.type} ${p.x} ${p.y}`] } : p);

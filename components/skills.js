@@ -1,39 +1,19 @@
-// Skills component — two-layer academic skill model, 0–10 scale
-// Domain knowledge: gates task access by field
-// Method skills: amplify task speed and quality
-// Social skills: deferred (see GDD 2.10)
+// Skills component — each skill is whole XP, in hundredths of a point (design/systems-core.md,
+// "Learning" and "The skill scale"): its points are pointsOf(XP), on 0–1000 with no cap. The core's tasks read and add to `xp` directly (TaskRun, through the
+// doer { id, xp }). Domain knowledge and method skills are its two lists, for the character sheet
 class Skills {
+    static saved = true;   // state: each skill's XP
+
     constructor() {
-        this.domain = {
-            cs:      0,   // Computer Science
-            bio:     0,   // Biology / Life Sciences
-            physics: 0,   // Physics
-            chem:    0,   // Chemistry
-            stats:   0,   // Statistics (cross-domain amplifier)
-        };
-        this.method = {
-            reading:     0,   // Library Terminal
-            writing:     0,   // Office Desk
-            coding:      0,   // Computer Lab — implementation
-            calculating: 0,   // Computer Lab — quantitative analysis
-            wetLab:      0,   // Lab Bench
-            teaching:    0,   // Classroom
-        };
+        this.xp = {};
+        for (const k of [...Skills.DOMAIN, ...Skills.METHOD]) this.xp[k] = 0;
     }
 
-    // Read a skill value by name (searches both layers)
-    get(skillName) {
-        if (Object.prototype.hasOwnProperty.call(this.domain, skillName)) return this.domain[skillName];
-        if (Object.prototype.hasOwnProperty.call(this.method, skillName)) return this.method[skillName];
-        return 0;
-    }
-
-    // Add to a skill (capped at 1000)
-    add(skillName, amount) {
-        if (Object.prototype.hasOwnProperty.call(this.domain, skillName)) {
-            this.domain[skillName] = Math.min(1000, this.domain[skillName] + amount);
-        } else if (Object.prototype.hasOwnProperty.call(this.method, skillName)) {
-            this.method[skillName] = Math.min(1000, this.method[skillName] + amount);
-        }
-    }
+    // A skill's XP, and its points
+    get(skillName)    { return this.xp[skillName] || 0; }
+    points(skillName) { return pointsOf(this.get(skillName)); }
 }
+
+// Domain knowledge (the field) and method skills (how the work is done)
+Skills.DOMAIN = ['cs', 'bio', 'physics', 'chem', 'stats'];
+Skills.METHOD = ['reading', 'writing', 'coding', 'calculating', 'wetLab', 'teaching'];

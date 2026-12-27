@@ -15,7 +15,8 @@ class Critter {
         this.up      = 0;        // art px up its trunk (a squirrel climbing)
         this.timer   = 0;        // s until it next decides (idle) or may come back (gone)
         this.clock   = 0;        // its frames' clock, s
-        this.anim    = null;     // the animation it rests in (its kind's `idles`), or null for its first
+        this.anim    = null;     // the animation it rests in (its `idles`), or null for its first
+        this.idles   = null;     // what it rests in where it is (its spot's: a seal hauled out or swimming), else its kind's
         this.animAt  = 0;        // its clock when that animation began
         this.cover   = null;     // the cover point it's in or making for ({ x, y, tree? })
         this.perch   = perch;    // a seed perch it holds ({ x, y, safe }), or null

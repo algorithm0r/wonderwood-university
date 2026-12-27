@@ -18,7 +18,9 @@
 // the wall's face allows (52 + params.KIT_WALL_FACE: 136), piece i
 // at column i % 10, its floor cell at (10, 52); windows sheets use the same cells, one window per
 // column. A building picks its window with `window:` (else the kit's first) and its back-wall
-// window columns with `windows:` (else every other column from the second, clear of doors).
+// window columns with `windows:` (else every other column from the second, clear of doors, each
+// moved out from behind what hides it: kitWindows). A kit's `frame` is where its window's frame
+// lies across a column, world px (params.WINDOWS.FRAME where it isn't measured).
 // Each kit's one-cell door is cell 0 of its own `doors` sheet (its image's `_door` file;
 // tileset-meta `door_single`), at the kit's cell height and laid out like the S piece: a front door
 // draws as a sill cell from it, a back-wall door as its full face. A ruin has no doors.
@@ -29,15 +31,15 @@ const BUILDING_KITS = {
                 windows: { image: 'sprites/kit_library_windows.png', pieces: { arch: 0 } } },
     ballast:  { image: 'sprites/kit_ballast.png',                         // D: The Ballast
                 windows: { image: 'sprites/kit_ballast_windows.png', pieces: { pane: 0 } } },
-    dorm:     { image: 'sprites/kit_dorm.png',                            // E: brick residence hall
+    dorm:     { image: 'sprites/kit_dorm.png', frame: [20, 44],           // E: brick residence hall
                 windows: { image: 'sprites/kit_dorm_windows.png', pieces: { sash: 0 } } },
     lecture:  { image: 'sprites/kit_lecture.png',                         // C: new brick, built to match
                 windows: { image: 'sprites/kit_lecture_windows.png', pieces: { band: 0 } } },
-    condo:    { image: 'sprites/kit_condo.png',                           // H: hillside condos (a pedestrian door, audit #7)
+    condo:    { image: 'sprites/kit_condo.png', frame: [6, 58],           // H: hillside condos (a pedestrian door, audit #7)
                 windows: { image: 'sprites/kit_condo_windows.png', pieces: { factory: 0 } } },
     shop:     { image: 'sprites/kit_shop.png',                            // J: small storefront
                 windows: { image: 'sprites/kit_shop_windows.png', pieces: { shop: 0 } } },
-    apartments: { image: 'sprites/kit_apartments.png', floors: 'floorsApartments',  // F: '80s walk-up apartments
+    apartments: { image: 'sprites/kit_apartments.png', floors: 'floorsApartments', frame: [4, 60],  // F: '80s walk-up apartments
                   windows: { image: 'sprites/kit_apartments_windows.png', pieces: { slider: 0 } } },
 };
 // A ruin (design/campus-layout.md §6.4): style A run down (tileset-meta/kit_uwt_brick_ruin.json).
@@ -70,7 +72,19 @@ for (const kit of Object.values(BUILDING_KITS)) kit.windows.seasons = ['night'];
 const FLOOR_VARIANTS = {
     sheets: { floorsHouse: 'sprites/floor_variants_house.png', floorsApartments: 'sprites/floor_variants_apartments.png' },
     sixths: [0, 0, 0, 1, 2, 3],
+    worn: 4,   // a finish's floor's fifth cell, scuffed (tools/build_finishes.py): never hashed, laid by wearGround
 };
+// A building's finish (`finish:` in level.buildings): its own inside, over the kit it shares
+// outside. The back wall's pieces, its windows and its doors draw from the finish's sheets, cut on
+// the kit's own cells (the bricks painted, a wainscot and a skirting), and the floor from its four
+// variants; the cut wall tops and the street front stay the kit's. Baked by tools/build_finishes.py
+const FINISHES = Object.fromEntries(['csLab', 'physics', 'bio', 'writing', 'stats', 'faculty', 'cafe', 'registrar', 'bookstore',
+    'marriott', 'webb', 'ruth', 'chebib', 'owen', 'empty', 'nair', 'okafor', 'reyes', 'aptA', 'aptB', 'aptC'].map(id => {
+    const file = part => `sprites/finishes/${id}_${part}.png`;
+    return [id, { floors: `finish_${id}`, floorImage: file('floor'), image: { image: file('wall') },
+                  windows: { image: file('windows'), seasons: ['night'] }, doors: { image: file('door') } }];
+}));
+for (const f of Object.values(FINISHES)) FLOOR_VARIANTS.sheets[f.floors] = f.floorImage;
 const KIT_SHEET = { w: 52, h: 52 + params.KIT_WALL_FACE, columns: 10, floorAt: { x: 10, y: 10 + params.KIT_WALL_FACE },
                     pieces: { floor: 0, N: 1, E: 2, S: 3, W: 4 } };
 
@@ -125,11 +139,12 @@ function kitPieceOrigin(index) {
     return { sx: (index % KIT_SHEET.columns) * KIT_SHEET.w, sy: Math.floor(index / KIT_SHEET.columns) * KIT_SHEET.h };
 }
 
-// The floor tile ref (a tile layer entry) for a kit's cell (c, r): its variant, if the kit has
+// The floor tile ref (a tile layer entry) for building b's cell (c, r): its variant, if the kit has
 // them, mirrored on half the cells like the grass
-function kitFloorTile(kitName, c, r) {
+function kitFloorTile(b, c, r) {
+    const kitName = b.kit;
     const h = cellHash(c, r), flip = (h & 1) === 1;
-    const floors = BUILDING_KITS[kitName].floors;
+    const floors = b.finish ? FINISHES[b.finish].floors : BUILDING_KITS[kitName].floors;
     if (floors) return { set: floors, sx: FLOOR_VARIANTS.sixths[(h >>> 1) % 6] * params.ART_TILE, sy: 0, flip };
     const { sx, sy } = kitPieceOrigin(KIT_SHEET.pieces.floor);
     return { set: kitName, sx: sx + KIT_SHEET.floorAt.x, sy: sy + KIT_SHEET.floorAt.y, flip };
@@ -142,10 +157,51 @@ function kitDoors(level, b, r) {
     return doors;
 }
 
+// The back-wall window columns of building b (lists.md §2.4): its own list (`windows`) as written;
+// else every other column from the second to the third from the east, clear of doors, each
+// moved out from behind what hides it. A window is hidden by a hung piece whose drawn pixels cross
+// its frame (the kit's `frame` across the column) and the window, or by a standing one in the room
+// crossing the frame whose drawn top is more than params.WINDOWS.HIDE above the wall's base (a shelf, a
+// wardrobe; not a desk, a TV or a counter, which people live with in front of a window); a piece
+// made for its window (`inWindow`) hides none. Taken west to east, a hidden window moves to the
+// nearest column in that range nothing hides, clear of doors and not beside another window (a
+// tie goes west), and is dropped only when there is none. `inks`: every prop's drawn pixels
+// (propInk), with its type
+function kitWindows(level, b, inks) {
+    const backDoors = kitDoors(level, b, b.row), ts = level.tileSize, W = params.WINDOWS;
+    const frame = BUILDING_KITS[b.kit].frame || W.FRAME, base = (b.row + 1) * ts, top = base - (KIT_FACE.N.h) * params.ART_SCALE;
+    const clear = c => !backDoors.includes(c - 1) && !backDoors.includes(c) && !backDoors.includes(c + 1);
+    const inRange = c => c > b.col && c < b.col + b.width - 2;
+    const defaults = [];
+    for (let c = b.col + 2; inRange(c); c += 2) if (clear(c)) defaults.push(c);
+    if (b.windows) return b.windows;
+    const inside = k => k.gx > (b.col + 1) * ts && k.gx < (b.col + b.width - 1) * ts && k.ground >= base && k.ground <= (b.row + b.height - 1) * ts;
+    const hidden = c => {
+        const x0 = c * ts + frame[0], x1 = c * ts + frame[1];
+        return inks.some(k => {
+            const def = PROP_TYPES[k.type];
+            if (def.inWindow || def.decal || def.overhead || k.x1 <= x0 || k.x0 >= x1) return false;
+            return def.hung ? k.top < base && k.bottom > top : k.top < base - W.HIDE && inside(k);
+        });
+    };
+    const out = [];
+    for (const c of defaults) {
+        if (!hidden(c)) { out.push(c); continue; }
+        const others = [...out, ...defaults.filter(o => o > c && !hidden(o))];
+        const free = d => inRange(d) && clear(d) && !hidden(d) && !others.some(o => Math.abs(o - d) <= 1);
+        for (let k = 1; k < b.width; k++) {
+            const d = [c - k, c + k].find(free);
+            if (d !== undefined) { out.push(d); break; }
+        }
+    }
+    return out.sort((a, c) => a - c);
+}
+
 // Every depth-sorted wall piece of a kit building, as { sheet, sx, sy, sw, sh, x, y, base, wall }:
 // sheet 'image', 'windows' or 'doors', a source rect in art px, its top-left and base line in
-// world px, and the wall it's part of ('N' the back, 'S' the front, 'W' and 'E' the sides)
-function kitBuildingPieces(level, b) {
+// world px, and the wall it's part of ('N' the back, 'S' the front, 'W' and 'E' the sides).
+// `windows`: its back wall's window columns (kitWindows)
+function kitBuildingPieces(level, b, windows) {
     const kit = BUILDING_KITS[b.kit];
     const art = params.ART_TILE, s = params.ART_SCALE;
     const pieces = [];
@@ -173,9 +229,6 @@ function kitBuildingPieces(level, b) {
     // a window style may list several pieces too, and `first` gives the first window its own
     const nBase = (b.row + 1) * art;
     const northFace = c => kit.northFaces ? hashPick(kit.northFaces, c, b.row) : KIT_SHEET.pieces.N;
-    const clear = c => !backDoors.includes(c - 1) && !backDoors.includes(c) && !backDoors.includes(c + 1);
-    const windows = b.windows || span.map(({ c }) => c)
-        .filter(c => c > b.col && c < b.col + b.width - 2 && (c - b.col) % 2 === 0 && clear(c));
     const style = b.window || Object.keys(kit.windows.pieces)[0];
     const firstPieces = kit.windows.first && kit.windows.first[style];
     const windowPiece = c => hashPick(c === windows[0] && firstPieces || kit.windows.pieces[style], c, b.row);
@@ -217,7 +270,8 @@ function kitBuildingPieces(level, b) {
 // doors), so SeasonSystem can dress it for the look; `wall` the wall it's part of
 function createKitPiece(game, b, p) {
     const kit   = BUILDING_KITS[b.kit];
-    const sheet = { image: kit, windows: kit.windows, doors: kit.doors }[p.sheet];
+    const inside = b.finish && p.wall === 'N' ? FINISHES[b.finish] : { image: kit, windows: kit.windows, doors: kit.doors };
+    const sheet = inside[p.sheet];
     const s     = params.ART_SCALE;
     const entity = {
         removeFromWorld: false,
@@ -228,6 +282,7 @@ function createKitPiece(game, b, p) {
         building:   b,
         sheet,
         wall:       p.wall,
+        glass:      p.sheet === 'windows',   // it lets the day in (Contact)
     };
     game.addEntity(entity);
     return entity;

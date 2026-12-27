@@ -3,10 +3,13 @@
 // drawn from its tinted image; labels are never darkened. The rain (Rain) falls in two passes: on
 // the ground after its light, and in the air after the overheads; umbrellas go up over their owners
 class RenderSystem {
+    static view = true;   // it draws, or keeps a view: skipping time leaves it out (stepGame)
+
     constructor() {
         this.lighting = new Lighting();
         this.rain     = new Rain();
         this.wisps    = new Wisps();
+        this.contact  = new Contact();
     }
 
     update(deltaTime, game) {
@@ -27,11 +30,14 @@ class RenderSystem {
         ctx.translate(-cam.x, UI_HEIGHT - cam.y);
 
         this.lighting.begin(game);
+        this.hour = clockHour(game.clock);   // the clocks' hands (drawHands)
         this.rain.begin(game, this.lighting);
         this.wisps.begin(game, this.lighting);
         if (game.currentLevel) {
             this.drawTilemap(ctx, game, cam, W, viewH);
+            this.contact.drawRooms(ctx, game, cam, W, viewH);
             this.drawProps(ctx, game.decals, cam, W, viewH);
+            this.contact.drawGround(ctx, game, cam, W, viewH);
             this.lighting.shadeGround(ctx, cam, W, viewH);
             this.drawGroundLights(ctx, game.decals, cam, W, viewH);
             this.rain.drawGround(ctx, game.decals, cam, W, viewH);
@@ -49,6 +55,7 @@ class RenderSystem {
         this.fadeTallProps(deltaTime, game);
         for (let entity of drawn) {
             ctx.globalAlpha = entity.alpha ?? 1;
+            this.contact.drawOnWall(ctx, game, entity);
             this.drawEntity(ctx, entity, true);
             for (const mask of this.lighting.masks(entity)) {
                 if (mask.add) ctx.globalCompositeOperation = 'lighter';
@@ -117,10 +124,12 @@ class RenderSystem {
                 ctx.textAlign = 'left';
                 top = tag.y;
             }
-            if (e.npc && e.npc.showSpeech && e.npc.speechText) {
-                const w = textWidth(e.npc.speechText, 'note') + 2 * BUBBLE_PAD, h = TEXT_LINE + BUBBLE_TAIL;
+            const says = e.npc && e.npc.showSpeech && speechOf(game, e);
+            if (says) {
+                const lines = wrapText(says, BUBBLE_WIDTH, 'note');
+                const w = Math.max(...lines.map(l => textWidth(l, 'note'))) + 2 * BUBBLE_PAD, h = lines.length * TEXT_LINE + BUBBLE_TAIL;
                 const b = place({ x: cx - w / 2, y: top - 2 - h, w, h });
-                this.drawSpeechBubble(ctx, cx, b.y + h, e.npc.speechText);
+                this.drawSpeechBubble(ctx, cx, b.y + h, says);
             }
         }
     }
@@ -163,6 +172,7 @@ class RenderSystem {
 
         if (entity.sprite && entity.sprite.image) {
             this.drawFrame(ctx, entity, lit ? this.lighting.image(entity) : entity.sprite.image);
+            if (entity.hands) this.drawHands(ctx, entity, lit);
         } else if (entity.color) {
             ctx.fillStyle = entity.color;
             ctx.fillRect(x, y, w, h);
@@ -179,6 +189,14 @@ class RenderSystem {
             ctx.arc(cx + dx, cy + dy, 5, 0, Math.PI * 2);
             ctx.fill();
         }
+    }
+
+    // A clock's hands on its face, at the hour, in its light as its face is tinted
+    drawHands(ctx, entity, lit) {
+        const b = spriteBox(entity), S = params.ART_SCALE, { colour } = entity.hands;
+        const light = lit && this.lighting.on ? this.lighting.lightOf(entity) : [255, 255, 255];
+        ctx.fillStyle = rgb(...colour.map((v, i) => Math.round(v * Math.min(255, light[i]) / 255)));
+        for (const [x, y] of clockHandPixels(entity.hands, this.hour)) ctx.fillRect(b.x + x * S, b.y + y * S, S, S);
     }
 
     // An entity's sprite frame drawn from an image laid out like its own (its tinted copy, its glow
@@ -201,7 +219,7 @@ class RenderSystem {
         for (const e of game.critters || []) {
             if (!(e.critter.alt > 0)) continue;
             ctx.save();
-            ctx.translate(0, -e.critter.alt);
+            ctx.translate(0, -Math.round(e.critter.alt));     // on whole pixels, as the camera is
             this.drawEntity(ctx, e, true);
             ctx.restore();
         }
@@ -210,18 +228,19 @@ class RenderSystem {
         const fly = params.CRITTERS.crow.art.fly, img = ASSET_MANAGER.getAsset(fly.image), fw = fly.w;
         const lit = this.lighting.on ? this.lighting.tinted(img, this.lighting.ambient) : img, k = params.ART_SCALE;
         for (const b of birds)   // eastward, as the art faces
-            ctx.drawImage(lit, b.frame * fw, 0, fw, img.height, cam.x + b.x, cam.y + b.y, fw * k, img.height * k);
+            ctx.drawImage(lit, b.frame * fw, 0, fw, img.height, Math.round(cam.x + b.x), Math.round(cam.y + b.y), fw * k, img.height * k);
     }
 
     // Each bird in the air's shadow on the ground beneath it: a small dark ellipse that shrinks a
-    // little with height, on the ground pass, so it never draws over anyone
+    // little with height (to a quarter), on the ground pass, so it never draws over anyone; none
+    // over a room
     drawCritterShadows(ctx, game) {
         const shade = params.CRITTERS.SHADOW;
         ctx.fillStyle = 'rgb(0, 0, 0)';
         for (const e of game.critters || []) {
-            const alt = e.critter.alt;
-            if (!(alt > 0)) continue;
-            const g = groundPoint(e), r = e.sprite.frameWidth * params.ART_SCALE * 0.4 * (1 - alt / 200);
+            const alt = e.critter.alt, g = groundPoint(e);
+            if (!(alt > 0) || roomAt(game.rooms, g.x, g.y)) continue;   // over a room, it falls on the roof we don't draw
+            const r = e.sprite.frameWidth * params.ART_SCALE * 0.4 * Math.max(0.25, 1 - alt / 200);   // an eagle high off its snag keeps a small one
             ctx.globalAlpha = shade;
             ctx.beginPath();
             ctx.ellipse(g.x, g.y - 2, r, r * 0.4, 0, 0, Math.PI * 2);
@@ -289,7 +308,7 @@ class RenderSystem {
             const glint = this.lighting.glint(d);
             if (!glint) continue;
             ctx.globalAlpha = glint.alpha;
-            this.drawFrame(ctx, d, tintImage(def.image, rgb(...glint.color), 'source-in'));
+            this.drawFrame(ctx, d, tintImage(propArt(d.propType, d.variant).image, rgb(...glint.color), 'source-in'));
             ctx.globalAlpha = 1;
         }
         ctx.globalCompositeOperation = 'source-over';
@@ -304,9 +323,11 @@ class RenderSystem {
             if (nearPlayer(game, s, params.INTERACT_RADIUS)) drawIcon(ctx, 'marker', s.x - half, s.y - half, game.animTime);
     }
 
+    // A line too long for BUBBLE_WIDTH wraps, and the bubble grows upward to hold it
     drawSpeechBubble(ctx, cx, bottomY, text) {
-        const bw  = textWidth(text, 'note') + BUBBLE_PAD * 2;
-        const bh  = TEXT_LINE;
+        const lines = wrapText(text, BUBBLE_WIDTH, 'note');
+        const bw  = Math.max(...lines.map(l => textWidth(l, 'note'))) + BUBBLE_PAD * 2;
+        const bh  = lines.length * TEXT_LINE;
         const bx  = cx - bw / 2;
         const by  = bottomY - bh - BUBBLE_TAIL;
 
@@ -316,7 +337,7 @@ class RenderSystem {
 
         ctx.fillStyle = PANEL_LOOKS.bubble.ink.text;
         ctx.textAlign = 'center';
-        drawText(ctx, text, cx, by + bh - 4, 'note');
+        lines.forEach((l, i) => drawText(ctx, l, cx, by + (i + 1) * TEXT_LINE - 4, 'note'));
         ctx.textAlign = 'left';
     }
 

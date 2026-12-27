@@ -3,7 +3,7 @@
 // Day runs from 6:00 AM to 2:00 AM (20 game hours = 600 game minutes = 300 real seconds = 5 real minutes)
 
 const MINUTES_PER_SECOND = params.MINUTES_PER_SECOND;
-// DAY_NAMES, UI_HEIGHT, CHUNK_DURATION — globals from util.js
+// DAY_NAMES, UI_HEIGHT — globals from util.js
 const DAY_START_HOUR = 6;    // 6 AM
 const DAY_END_HOUR   = 26;   // 2 AM next day (26 = 24 + 2)
 const DAY_LENGTH_MINUTES = (DAY_END_HOUR - DAY_START_HOUR) * 60; // 1200

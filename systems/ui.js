@@ -11,6 +11,8 @@ const WELLBEING_COLORS = {
 };
 
 class UISystem {
+    static view = true;   // it draws, or keeps a view: skipping time leaves it out (stepGame)
+
     update(deltaTime, game) {
         const ctx = game.ctx;
         const W = ctx.canvas.width;
@@ -77,6 +79,7 @@ class UISystem {
 
         // --- Timeline bar ---
         this.drawTimeline(ctx, game, W);
+        this.drawVolume(ctx, game, W);
 
         // --- Character sheet overlay ---
         if (game.activePanel === 'char-sheet' && player && player.skills) {
@@ -84,8 +87,8 @@ class UISystem {
         }
 
         // --- Inventory overlay ---
-        if (game.activePanel === 'inventory' && player && player.inventory) {
-            this.drawInventory(ctx, player, W, game.ctx.canvas.height);
+        if (game.activePanel === 'inventory' && player) {
+            this.drawInventory(ctx, player, W, game.ctx.canvas.height, game.world);
         }
 
         // --- NPC dialogue panel ---
@@ -93,17 +96,38 @@ class UISystem {
             this.drawNpcDialogue(ctx, game.npcDialogue, W, game.ctx.canvas.height, game);
         }
 
-        // --- Nearby NPC E-hint ---
-        if (!game.npcDialogue && !game.interactionPrompt && game.nearbyNpc) {
+        // --- Nearby NPC E-hint, or a notice board's ---
+        const board = !game.activePanel && game.interactTarget && game.interactTarget.kind === 'notice';
+        if (!game.npcDialogue && !game.interactionPrompt && (game.nearbyNpc || board)) {
             ctx.fillStyle = ink.hint;
             ctx.textAlign = 'center';
-            drawText(ctx, 'E — talk', W / 2, game.ctx.canvas.height - 30, 'note');
+            drawText(ctx, board ? 'E — read' : 'E — talk', W / 2, game.ctx.canvas.height - 30, 'note');
             ctx.textAlign = 'left';
         }
     }
 
+    // The music's volume, for a moment after - or = changes it: a chip under the HUD's middle,
+    // its steps as pips, the level as a number, and "muted: M" while it's off (and at Begin, if it
+    // starts muted: MusicSystem.start)
+    drawVolume(ctx, game, W) {
+        const m = game.music;
+        if (!m || !(m.shown > 0)) return;
+        const n = params.MUSIC.VOLUME_STEPS, label = `Music ${m.volume}/${n}${m.muted ? ' (muted: M)' : ''}`;
+        const pip = 8, w = textWidth(label, 'textBold') + 16 + n * (pip + 2) + 8, x = Math.round(W / 2 - w / 2), y = UI_HEIGHT + 12;
+        ctx.globalAlpha = Math.min(1, m.shown * 2);
+        drawPanel(ctx, 'chip', x, y, w, ICON_SIZE);
+        ctx.fillStyle = PANEL_LOOKS.chip.ink.text;
+        ctx.textAlign = 'left';
+        drawText(ctx, label, x + 8, y + 23, 'textBold');
+        for (let i = 0; i < n; i++) {
+            ctx.fillStyle = i < m.volume ? '#f5c842' : '#50506b';
+            ctx.fillRect(x + w - 8 - (n - i) * (pip + 2), y + 12, pip, pip);
+        }
+        ctx.globalAlpha = 1;
+    }
+
     drawTimeline(ctx, game, W) {
-        if (!game.clock) return;
+        if (!game.clock || !game.player || !game.courses) return;
 
         const stripH = params.TIMELINE_HEIGHT;
         const stripY = UI_HEIGHT - stripH;   // under the main HUD content
@@ -126,9 +150,9 @@ class UISystem {
         // Map a game-minute to an x pixel
         const toX = (minute) => padX + (minute / DAY_LENGTH_MINUTES) * barW;
 
-        // Today's classes as blocks, each { x, w, event }
-        const blocks = (game.scheduledEvents || [])
-            .filter(e => e.dayOfWeek === game.clock.day && e.duration)
+        // Today's sessions as blocks, each { x, w, event }
+        const blocks = sessionBlocks(game, game.player.agent.name, game.clock.week)
+            .filter(e => e.dayOfWeek === game.clock.day)
             .map(e => ({ x: toX(e.startMinute), w: Math.max(3, (e.duration / DAY_LENGTH_MINUTES) * barW), event: e }));
 
         // Hour tick marks, and a label every 2 hours where no block covers it
@@ -153,9 +177,9 @@ class UISystem {
         // The blocks, each labelled with its course's code, or its department's icon where the
         // code doesn't fit (an icon is 32 px, so it stands a little proud of the 24 px strip)
         for (const { x, w, event } of blocks) {
-            ctx.fillStyle = event.action === 'start-class' ? '#2a5a88' : '#5a4a78';
+            ctx.fillStyle = event.kind === 'class' ? '#2a5a88' : '#5a4a78';
             ctx.fillRect(x, stripY + 2, w, stripH - 4);
-            const code = courseCode(event.classLabel || event.label || '');
+            const code = courseCode(event.label);
             const icon = SKILL_ICONS[event.domainSkill];
             if (textWidth(code, 'tiny') <= w - 8) {
                 ctx.fillStyle = '#9ccaf0';
@@ -217,7 +241,7 @@ class UISystem {
         drawText(ctx, 'DOMAIN KNOWLEDGE', px + 16, py + 82, 'noteBold');
 
         domainEntries.forEach((entry, i) => {
-            const val = skills.domain[entry.key] || 0;
+            const val = skills.get(entry.key);
             this.drawSkillRow(ctx, px + 16, py + 92 + i * rowH, SKILL_ICONS[entry.key], entry.label, val, barW, '#4a7aaa');
         });
 
@@ -236,7 +260,7 @@ class UISystem {
         drawText(ctx, 'METHOD SKILLS', col2x, py + 82, 'noteBold');
 
         methodEntries.forEach((entry, i) => {
-            const val = skills.method[entry.key] || 0;
+            const val = skills.get(entry.key);
             this.drawSkillRow(ctx, col2x, py + 92 + i * rowH, SKILL_ICONS[entry.key], entry.label, val, barW, '#4a8a5a');
         });
 
@@ -247,9 +271,8 @@ class UISystem {
         ctx.textAlign = 'left';
     }
 
-    drawInventory(ctx, player, W, H) {
+    drawInventory(ctx, player, W, H, world) {
         const agent     = player.agent;
-        const inventory = player.inventory;
 
         const rowH   = ICON_SIZE + 4;
         const panelW = 440;
@@ -281,8 +304,9 @@ class UISystem {
         ctx.fillStyle = onPaper('#a0c4ff');
         drawText(ctx, 'ITEMS', px + 16, py + 84, 'noteBold');
 
-        // Item rows: the item's icon (or its type, for an item without one), name and quantity
-        const items = inventory.items;
+        // Item rows: the item's icon (or its type, for an item without one), name and quantity; then
+        // the books you carry (carriedItems: all the world's), each book with when it's due back
+        const items = carriedItems(world, agent.name);
         if (items.length === 0) {
             ctx.fillStyle = ink.faint;
             drawText(ctx, 'No items.', px + 16, py + 110, 'body');
@@ -303,12 +327,18 @@ class UISystem {
                     drawText(ctx, `[${item.type}]`, px + 16, ey + 22, 'small');
                 }
 
-                // Name
+                // Name, in the room its note leaves
+                const room = panelW - 16 - (16 + ICON_SIZE + 12) - (item.note ? textWidth(item.note, 'note') + 12 : 40);
                 ctx.fillStyle = ink.text;
-                drawText(ctx, item.name, px + 16 + ICON_SIZE + 12, ey + 22, 'body');
+                drawText(ctx, fitText(item.name, room, 'body'), px + 16 + ICON_SIZE + 12, ey + 22, 'body');
 
-                // Quantity (skip for keys — always 1)
-                if (item.type !== 'key') {
+                // Quantity (skip for keys — always 1); a book's due date, or that it's yours
+                if (item.note !== undefined) {
+                    ctx.fillStyle = item.note === 'overdue' ? onPaper('#ef5350') : ink.dim;
+                    ctx.textAlign = 'right';
+                    drawText(ctx, item.note, px + panelW - 16, ey + 22, 'note');
+                    ctx.textAlign = 'left';
+                } else if (item.type !== 'key') {
                     ctx.fillStyle = ink.dim;
                     ctx.textAlign = 'right';
                     drawText(ctx, `\u00d7${item.quantity}`, px + panelW - 16, ey + 22, 'note');
@@ -327,10 +357,10 @@ class UISystem {
     drawNpcDialogue(ctx, dialogue, W, H, game) {
         const more = dialogue.lineIndex < dialogue.lines.length - 1;
         drawDialogue(ctx, W, H, { name: dialogue.name, color: dialogue.color, text: dialogue.lines[dialogue.lineIndex] || '',
-                                  hint: more ? 'E \u2014 continue' : 'E \u2014 close', more }, game.animTime);
+                                  hint: more ? 'E \u2014 continue' : 'E \u2014 close', more, choices: dialogue.choices }, game.animTime);
     }
 
-    // One skill: its icon at x, y (the row's top), its name, a bar and its value
+    // One skill: its icon at x, y (the row's top), its name, a bar toward its next chunk and its points
     drawSkillRow(ctx, x, y, icon, label, value, barW, barColor) {
         const ink  = PANEL_LOOKS.sheet.ink;
         const base = y + 22;                         // the text's baseline, level with the icon
@@ -344,13 +374,15 @@ class UISystem {
         // Bar track, then the fill
         ctx.fillStyle = ink.rule;
         ctx.fillRect(barX, base - 10, barW, barH);
-        if (value > 0) {
+        // The fill is the way to the next chunk (value is XP, hundredths of a point; no cap)
+        const chunk = params.CORE.CHUNK * params.CORE.XP_PER_POINT, into = value % chunk;
+        if (into > 0) {
             ctx.fillStyle = barColor;
-            ctx.fillRect(barX, base - 10, (value / 1000) * barW, barH);
+            ctx.fillRect(barX, base - 10, (into / chunk) * barW, barH);
         }
 
-        // Value label
+        // Value label: the points
         ctx.fillStyle = value > 0 ? ink.text : ink.faint;
-        drawText(ctx, Math.floor(value), barX + barW + 8, base, 'note');
+        drawText(ctx, `${pointsOf(value)}`, barX + barW + 8, base, 'note');
     }
 }

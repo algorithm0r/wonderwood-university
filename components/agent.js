@@ -1,5 +1,7 @@
 // Agent component - career data for player and NPC academics
 class Agent {
+    static saved = true;   // state
+
     constructor(name = 'Unknown', stage = 'undergraduate') {
         this.name = name;
         this.stage = stage; // undergraduate, graduate, postdoc, faculty, senior

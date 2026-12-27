@@ -1,6 +1,7 @@
 // CalendarSystem
 // Draws the weekly calendar overlay (F to toggle).
-// Shows commitments as colored blocks on a 7-day grid.
+// Shows your courses' sessions (sessionBlocks) as colored blocks on a 7-day grid, and under it
+// the building each course's sessions are in ("CS 101: Lecture Hall").
 // ← → navigate weeks, Esc closes.
 // Sets game.activePanel = 'calendar' while open so other panel systems pause input.
 
@@ -17,6 +18,8 @@ const CAL_GRID_MINOR   = '#3c4853';
 // DAY_NAMES — global from util.js
 
 class CalendarSystem {
+    static view = true;   // it draws, or keeps a view: skipping time leaves it out (stepGame)
+
     constructor() {
         this.keys      = new KeyEdge();
         this.viewWeek  = 1;
@@ -63,8 +66,8 @@ class CalendarSystem {
 
         const HEADER_H   = 2 * TEXT_LINE + 16;    // the week, and 'current' under it
         const DAY_HDR_H  = TEXT_LINE + 8;
-        const FOOTER_H   = TEXT_LINE + 16;
-        const GRID_H     = PH - HEADER_H - DAY_HDR_H - FOOTER_H;  // ~390
+        const FOOTER_H   = 2 * TEXT_LINE + 16;    // where the week's sessions are, and the keys
+        const GRID_H     = PH - HEADER_H - DAY_HDR_H - FOOTER_H;  // ~370
         const TIME_COL_W = textWidth('10am', 'small') + 12;
         const GRID_W     = PW - TIME_COL_W - 8;
         const COL_W      = Math.floor(GRID_W / 7);
@@ -179,13 +182,10 @@ class CalendarSystem {
             }
         }
 
-        // Commitment blocks
-        const commitments = (game.commitments || []).filter(c => {
-            if (c.recurring) return true;
-            return c.week === this.viewWeek;  // one-off: only show on its week
-        });
-
-        for (const c of commitments) {
+        // Session blocks: a class blue, an exam red, a shift the café's amber
+        const COLORS = { class: '#5b9bd5', exam: '#e05555', shift: '#f9a825', group: '#81c784' };
+        for (const c of sessionBlocks(game, game.player.agent.name, this.viewWeek)) {
+            c.color = COLORS[c.kind];
             if (c.dayOfWeek < 1 || c.dayOfWeek > 7) continue;
             if (c.startMinute < CAL_START_MINUTE || c.startMinute >= CAL_END_MINUTE) continue;
 
@@ -228,10 +228,20 @@ class CalendarSystem {
         ctx.lineTo(px + PW - 8, footerY);
         ctx.stroke();
 
-        ctx.fillStyle    = ink.hint;
         ctx.textAlign    = 'center';
         ctx.textBaseline = 'middle';
-        drawText(ctx, '← → week   F / Esc close', px + PW / 2, footerY + FOOTER_H / 2, 'body');
+        // Where: each course with sessions this week, and the buildings they're in
+        const places = new Map();
+        for (const b of sessionBlocks(game, game.player.agent.name, this.viewWeek)) {
+            const code = courseCode(b.label);
+            if (!places.has(code)) places.set(code, new Set());
+            if (b.place) places.get(code).add(b.place);
+        }
+        const where = [...places].map(([code, at]) => `${code}: ${[...at].join(', ')}`).join('    ');
+        ctx.fillStyle = ink.text;
+        if (where) drawText(ctx, fitText(where, PW - 24, 'body'), px + PW / 2, footerY + 8 + TEXT_LINE / 2, 'body');
+        ctx.fillStyle = ink.hint;
+        drawText(ctx, '← → week   F / Esc close', px + PW / 2, footerY + 8 + TEXT_LINE * 3 / 2, 'body');
 
         ctx.restore();
     }

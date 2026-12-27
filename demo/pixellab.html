@@ -5,7 +5,7 @@
 <!-- The page draws from the game's own files: every path below, and every image path in the
      game's data, is from the game's root -->
 <base href="../">
-<title>University of Wonderwood — Art Demo</title>
+<title>Wonderwood University — Art Demo</title>
 <style>
     body { margin: 0; padding: 16px 16px 32px; background: #1d2021; color: #d5c4a1; font: 13px monospace;
            display: flex; flex-direction: column; align-items: center; gap: 10px; }
@@ -34,8 +34,8 @@
 </style>
 </head>
 <body>
-<h1>University of Wonderwood</h1>
-<div class="note">Drawn from the game's own map, sprites, seasons and light (design/day-night.md §7). It opens from file://, with no server.</div>
+<h1>Wonderwood University</h1>
+<div class="note">Drawn from the game's own map, sprites, seasons and light (design/day-night.md §7).</div>
 <div id="controls">
     <span id="seasons"></span>
     <input id="hour" type="range" min="0" max="1199" step="5" value="660">
@@ -43,7 +43,7 @@
     <span id="presets"></span>
 </div>
 
-<h2>1. The University of Wonderwood</h2>
+<h2>1. Wonderwood University</h2>
 <div class="note">The stair head: the entrance sign, the banner lamps down the flights, the trees on the flanks. Arrow keys or WASD walk Marriott; the W stands at the north end of the walk, past Larch Hill.</div>
 <canvas id="stairs"></canvas>
 
@@ -60,7 +60,7 @@
 <canvas id="ballast"></canvas>
 
 <h2>5. The cast</h2>
-<div class="note">All 16 at game scale: walking and turning through the 8 directions, then idle, talking, and their work pose; beside each, the 64 × 64 portrait through its expressions.</div>
+<div class="note">All 15 at game scale: walking and turning through the 8 directions, then idle, talking, and their work pose; beside each, the 64 × 64 portrait through its expressions.</div>
 <div id="cast"></div>
 
 <footer id="counts"></footer>
@@ -78,13 +78,11 @@
 <script src="components/text.js"></script>
 <script src="components/playercontrolled.js"></script>
 <script src="components/agent.js"></script>
-<script src="components/inventory.js"></script>
 <script src="components/skills.js"></script>
-<script src="components/schedule.js"></script>
 <script src="components/npc.js"></script>
-<script src="components/task.js"></script>
-<script src="components/project.js"></script>
-<script src="components/commitment.js"></script>
+<script src="components/npcstate.js"></script>
+<script src="components/runs.js"></script>
+<script src="components/outfit.js"></script>
 <script src="components/quarter.js"></script>
 <script src="components/critter.js"></script>
 <script src="systems/pathfinding.js"></script>
@@ -97,21 +95,26 @@
 <script src="systems/lighting.js"></script>
 <script src="systems/rain.js"></script>
 <script src="systems/wisps.js"></script>
+<script src="systems/contact.js"></script>
 <script src="systems/render.js"></script>
 <script src="maps/campus.js"></script>
+<script src="maps/wear_counts.js"></script>
 <script src="maps/tilesets.js"></script>
 <script src="maps/autotile.js"></script>
 <script src="maps/buildingkit.js"></script>
 <script src="entities/charactersheets.js"></script>
+<script src="entities/wardrobe.js"></script>
 <script src="entities/props.js"></script>
 <script src="entities/student.js"></script>
+<script src="core/worldstate.js"></script>
+<script src="core/station.js"></script>
 <script src="setup.js"></script>
 <script src="gameengine.js"></script>
 <script>
 // The art demo (design/day-night.md §7). The page builds the campus as the game does (setup.js)
 // and draws every view with the game's own systems: SeasonSystem dresses it for the look,
 // AnimationSystem steps the sprites, and a RenderSystem per view draws it in the hour's light
-// (Lighting). Nothing is read back from a canvas, so it works from file://.
+// (Lighting).
 //
 // What it copies from the game, because the game keeps it in main.js's startGame:
 // - Finn's work spot, gig and hours, and the cells Marriott, Jordan and Webb are put in;
@@ -228,7 +231,7 @@ const TURN_MS = 450, HOLD_MS = 2200;
 
 function buildCast() {
     const host = document.getElementById('cast');
-    return Object.entries(CHARACTER_SHEETS).map(([key, paths], i) => {
+    return Object.entries(CHARACTER_SHEETS).filter(([, paths]) => paths.walk).map(([key, paths], i) => {   // the player has no sheets (the wardrobe dresses them)
         const card = document.createElement('div');
         card.className = 'card';
         const pics = document.createElement('div');

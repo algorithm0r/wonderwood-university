@@ -7,20 +7,30 @@ function queueGameArt(assets) {
     for (const sheets of Object.values(CHARACTER_SHEETS))
         for (const path of characterImages(sheets)) assets.queueDownload(path);
     // Outdoor sheets and props, each with its season variants (SeasonSystem picks among them)
-    for (const def of [...Object.values(OUTDOOR_SHEETS), ...Object.values(PROP_TYPES)])
+    for (const def of Object.values(OUTDOOR_SHEETS))
         for (const image of seasonalImages(def)) assets.queueDownload(image);
-    // The masks of the props that are lit at night (Lighting)
-    for (const def of Object.values(PROP_TYPES))
-        for (const mask of (def.lit && def.lit.masks) || []) assets.queueDownload(maskImage(def, mask));
+    // Props: each type's images and states, then each further variant's looks and states (propArts); and the
+    // masks of every variant of the props lit at night (Lighting)
+    for (const [type, def] of Object.entries(PROP_TYPES)) {
+        for (const image of propImages(def)) assets.queueDownload(image);
+        for (const art of propArts(type).slice(1)) for (const image of propImages(art)) assets.queueDownload(image);
+        for (const art of propArts(type))
+            for (const mask of (def.lit && def.lit.masks) || []) assets.queueDownload(maskImage(art, mask));
+    }
     // The critters' art, for the kinds whose art is in (params.CRITTERS)
     for (const def of Object.values(params.CRITTERS)) if (def && def.art) {
-        for (const image of def.art.images || [def.art.image]) assets.queueDownload(image);
+        for (const way of critterColourways(def.art)) { assets.queueDownload(way.image); if (way.fly) assets.queueDownload(way.fly); }
         if (def.art.fly) assets.queueDownload(def.art.fly.image);
     }
+    for (const file of wardrobeFiles()) assets.queueDownload(file);   // the wardrobe's layers (entities/wardrobe.js)
     assets.queueDownload(UI_FRAMES.image);
     assets.queueDownload(ICONS.image);
     assets.queueDownload(FONT.image);
     for (const image of Object.values(FLOOR_VARIANTS.sheets)) assets.queueDownload(image);
+    for (const f of Object.values(FINISHES)) {
+        for (const def of [f.image, f.doors]) assets.queueDownload(def.image);
+        for (const image of seasonalImages(f.windows)) assets.queueDownload(image);
+    }
     for (const kit of Object.values(BUILDING_KITS)) {
         assets.queueDownload(kit.image);
         for (const image of seasonalImages(kit.windows)) assets.queueDownload(image);   // and at night
@@ -42,17 +52,19 @@ function setUpLevel(game, level) {
 
     // Buildings (maps/buildingkit.js): wall pieces, then wall boxes, which block instead of the
     // ring. Pieces go first, so a prop on a wall's base line draws in front of the wall
-    const kitWalls = [];
+    // Its windows move out from behind the props that would hide them (kitWindows), so the props
+    // are laid out first and made after
+    const kitWalls = [], specs = levelProps(level), inks = specs.map(propInk);
     game.pieces = [];
     for (const b of level.buildings) {
-        for (const p of kitBuildingPieces(level, b)) game.pieces.push(createKitPiece(game, b, p));
+        for (const p of kitBuildingPieces(level, b, kitWindows(level, b, inks))) game.pieces.push(createKitPiece(game, b, p));
         for (const box of kitWallBoxes(level, b)) kitWalls.push(createKitWall(game, box));
     }
 
     // Props: trees in tree cells + the map's placements. Solid ones block movement and paths; tall
     // ones fade while they hide the player (RenderSystem). SeasonSystem dresses them for the look,
     // and lays the street's decals for the season beside them (game.decals, game.loopingProps)
-    game.props      = levelProps(level).map(p => createProp(game, p));
+    game.props      = specs.map(p => createProp(game, p));
     game.solidProps = [...kitWalls, ...game.props.filter(p => p.collider)];
     game.overheads  = game.props.filter(p => p.overhead);
     // Every seat (a chair or stool someone may sit in), by the cell its base is in: whoever works
@@ -61,6 +73,7 @@ function setUpLevel(game, level) {
         const x = p.position.x + p.drawWidth / 2, y = p.position.y + p.drawHeight;
         return [`${Math.floor(x / 64)},${Math.floor(y / 64)}`, { x, y }];
     }));
+    indexSolids(game);
     game.walkable = walkableGrid(level, game.solidProps);
     // Each building's back wall, which fades as one while the player is behind it (RenderSystem)
     game.backWalls = level.buildings.map(b => backWall(game, b));
@@ -79,4 +92,106 @@ function setUpLevel(game, level) {
 
     game.stationMap = {};
     for (const s of level.stations) game.stationMap[s.id] = s;
+
+    // The core's world, and each map station's core Station (core/station.js), by its id: the map
+    // stations sharing a `pool` share one, with a seat for each of them (the CS Lab's computers);
+    // any other is open, as one of its own. Its step and mode come by type (params.CORE.STATIONS)
+    game.world = new WorldState();
+    game.coreStation = {};
+    for (const s of level.stations) {
+        const id = s.pool || s.id;
+        const pool = s.pool ? level.stations.filter(o => o.pool === s.pool) : [s];
+        if (pool.some(o => o.type !== s.type)) throw new Error(`pool ${id} mixes station types`);
+        game.coreStation[s.id] = Object.values(game.coreStation).find(c => c.id === id) ||
+            new Station({ id, type: s.type, capacity: s.pool ? pool.length : null });
+    }
+
+    // Where a carried station (a book in hand) is worked: at any seat. A map station whose type is
+    // a seat (a reading table, the dorm desk), or with a sittable prop in its cell (a lab
+    // computer's chair), reads there too (game.readAt, its ids); every other sittable prop (a
+    // bench, a sofa, a chair) is a seat of its own (game.readSeats: { id, name, type, x, y } at its
+    // base point, type 'chair' where someone is drawn sitting in it, else 'seat'). Each carried
+    // type has one open core Station (game.carriedStation, by type) that every run of it holds
+    const cellOf = (x, y) => `${Math.floor(x / level.tileSize)},${Math.floor(y / level.tileSize)}`;
+    const stationCells = new Map(level.stations.map(s => [cellOf(s.x, s.y), s.id]));
+    const sits = game.props.filter(p => p.sit).map(p => ({ p, x: p.position.x + p.drawWidth / 2, y: p.position.y + p.drawHeight }));
+    game.readAt = new Set([...level.stations.filter(s => (params.CORE.STATIONS[s.type] || {}).seat).map(s => s.id),
+                           ...sits.map(s => stationCells.get(cellOf(s.x, s.y))).filter(Boolean)]);
+    // (a solid one, a bench or sofa you stand at, reads from just in front of it: SEAT_FRONT px
+    // below its base; one drawn from behind, from SEAT_FRONT px above the cell it stands in)
+    const front = s => !s.p.collider ? s.y : (PROP_TYPES[s.p.propType].behind || []).includes(s.p.variant)
+        ? Math.floor((s.y - 1) / level.tileSize) * level.tileSize - params.SEAT_FRONT : s.y + params.SEAT_FRONT;
+    game.readSeats = sits.filter(s => !stationCells.has(cellOf(s.x, s.y)))
+        .map((s, i) => ({ id: `seat-${i}`, name: s.p.sit, type: s.p.seat ? 'chair' : 'seat', x: s.x, y: front(s) }));
+    game.carriedStation = Object.fromEntries(Object.entries(params.CORE.STATIONS).filter(([, k]) => k.carried)
+        .map(([type]) => [type, new Station({ id: type, type })]));
 }
+
+// A game of its own on an offscreen canvas, built from code and data with no audio and no loop
+// running (buildGame), its step dice seeded, its player named and dressed as given (by default as
+// the game begins with no one choosing): for checks, and anything else that runs a game the player
+// doesn't see
+function headlessGame(seed, name = params.PLAYER_NAME, width = 320, height = 180, outfit = params.PLAYER_OUTFIT) {
+    const canvas = document.createElement('canvas');
+    canvas.width = width; canvas.height = height;
+    const game = new GameEngine({ debugging: false });
+    game.init(canvas.getContext('2d'));
+    buildGame(game, name, outfit);
+    game.dice = seededRng(seed);
+    return game;
+}
+
+// Runs a game's loop `frames` times at `dt` s a frame, whatever its timer says. Without `draw`,
+// it runs only the transitions: a system that draws or keeps a view (`static view = true`) is left
+// out, so the game moves on exactly as it would have, only faster (skipping time: the dev panel)
+function stepGame(game, dt, frames = 1, draw = true) {
+    if (!draw) {
+        const transitions = game.systems.filter(s => !s.constructor.view);
+        for (let i = 0; i < frames; i++) {
+            game.clockTick = dt;
+            for (const s of transitions) s.update(dt, game);
+            game.entities = game.entities.filter(e => !e.removeFromWorld);
+        }
+        return;
+    }
+    const tick = game.timer.tick;
+    game.timer.tick = () => dt;
+    try { for (let i = 0; i < frames; i++) game.loop(); } finally { game.timer.tick = tick; }
+}
+
+// One frame of a skip: the transitions only, at params.DEV.SKIP_DT, with no keys held (time flies;
+// the player's input waits for the skip to end)
+function skipStep(game) {
+    const keys = game.keys;
+    game.keys = {};
+    try { stepGame(game, params.DEV.SKIP_DT, 1, false); } finally { game.keys = keys; }
+}
+
+// Runs a game on to an absolute game minute (clockMinute), a skip frame at a time (skipStep): the
+// printer, the borrowers and everyone move as they would have, and the clock advances itself,
+// never written. Returns the frames run (stopping at `max`)
+function skipTo(game, minute, max = 100000) {
+    let n = 0;
+    for (; n < max && clockMinute(game.clock) < minute; n++) skipStep(game);
+    return n;
+}
+
+// A skip the game's own loop runs a slice at a time, so the page draws while it goes (the dev
+// panel's H and N): while game.skip is { from, to, done }, each of the loop's frames is skip frames
+// (skipStep, the same ones skipTo runs, so it lands in the same game) for params.DEV.SKIP_MS ms or to
+// the minute `to`, then the views (`static view = true`) draw it. At `to` the skip ends, and
+// done(game) is its toast
+function skipFrame(game) {
+    const s = game.skip, until = performance.now() + params.DEV.SKIP_MS;
+    while (clockMinute(game.clock) < s.to && performance.now() < until) skipStep(game);
+    if (clockMinute(game.clock) >= s.to) { game.skip = null; notify(game, s.done(game)); }
+    for (const v of game.systems) if (v.constructor.view) v.update(game.clockTick, game);
+}
+
+// An absolute game minute as a day and a time: "Tue 7:00 AM"
+const dayTimeText = m => `${DAY_NAMES[minuteParts(m).day - 1]} ${clockText(m)}`;
+
+// The next hour on the clock, and tomorrow at the player's alarm, as absolute game minutes
+const nextHour = game => { const now = clockMinute(game.clock); return now - now % 60 + 60; };
+const alarmTomorrow = game => ((game.clock.week - 1) * 7 + game.clock.day) * params.COURSES.DAY_MINUTES
+    + (game.player.settings.alarm - DAY_START_HOUR) * 60;
