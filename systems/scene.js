@@ -11,12 +11,52 @@
 // world's events (`tutorial:<phase>`). A phase's one-time change to the world is its begin (Jordan
 // stepping off his schedule to meet you); each phase opens a scene via onEnter (again after a
 // load); the scene's choice completes the phase (an event), or its condition does, polled each
-// frame.
+// frame. Esc skips a scene: its onSkip, else its onDone. The tutorial has one ending, however it
+// comes (_finish): Jordan let go, the room key yours; a save stuck at the room-key offer ends it as it
+// loads (afterLoad).
 
 class SceneSystem {
     constructor() {
         this.keys   = new KeyEdge();
         this.jordan = null;   // PhaseRunner — built on first tick
+    }
+
+    // A save waiting at the room-key offer, whatever the day, is one a skip left stuck before 12-31
+    // (registered, Jordan held at Registration, no key): no save holds a scene up, and the offer opens
+    // the frame its wait begins. It ends as the tutorial ends (the lead, 12-31). Walking to Registration
+    // or to the dorm desk goes on as it was
+    afterLoad(game) {
+        if (!this.jordan) this.jordan = this._buildJordan(game);
+        const phase = this.jordan.phase(game.world);
+        if (phase && phase.id === 'dorm_prompt') this._finish(game);
+        if (phase && (phase.id === 'to_dorm' || phase.id === 'key_handoff')) this._deskCasey(game);   // (a save from before she was put there)
+    }
+
+    // Casey on the dorm desk for your key (params.TUTORIAL.CASEY_AT), facing the way you come in, and
+    // held there (an escort at its end) until the tutorial ends (_finish). Put there as you say yes to
+    // Jordan's room-key offer, with you at Registration far out of sight, or on a load on the way to
+    // the desk without her; one already held stays where she is (the lead, 12-31)
+    _deskCasey(game) {
+        const casey = _findNpc(game, 'Casey Drummond'), [c, r] = params.TUTORIAL.CASEY_AT, at = { x: c * 64 + 32, y: r * 64 + 32 };
+        if (!casey || casey.npcState.escort) return;
+        casey.position.x = at.x - 24;
+        casey.position.y = at.y - 24;
+        Object.assign(casey.npcState, { state: 'idle', path: [], goal: null, escort: at });
+        if (casey.animator) casey.animator.row = 6;   // facing west
+    }
+
+    // The tutorial's one ending, however it comes: the key handed over, a No, any of its scenes skipped
+    // (Esc), a yes and no Registration by noon (update), or a save stuck at the room-key offer (afterLoad). Jordan and Casey let go (no escort, nor his line), the
+    // room key yours if it isn't yet, and the tutorial done
+    _finish(game) {
+        const jordan = _findNpc(game, 'Jordan Burman'), casey = _findNpc(game, 'Casey Drummond'), me = game.player.agent.name;
+        if (jordan) { jordan.npcState.escort = null; jordan.npcState.says = null; }
+        if (casey) casey.npcState.escort = null;   // back to her own day
+        if (!game.world.held(me, 'dorm-key').length) {
+            game.world.make('dorm-key', me, 0, undefined, 'Casey Drummond');
+            game.notifications.push({ message: 'Received: Dorm Key', timer: 4 });
+        }
+        this.jordan.end(game.world);
     }
 
     update(deltaTime, game) {
@@ -27,6 +67,10 @@ class SceneSystem {
 
         // Advance tutorial state — may open a new scene or set NPC escort
         this.jordan.update(game);
+        // a yes and no Registration by noon that day: Jordan stops waiting, as the tutorial ends
+        const W = game.world, phase = this.jordan.phase(W), begun = W.happened(game.player.agent.name, 'tutorial:greeting:begun');
+        if (phase && phase.id === 'to_registration' && begun !== undefined &&
+            clockMinute(game.clock) >= dayStart(dayOfMinute(begun)) + params.TUTORIAL.WAIT_UNTIL) this._finish(game);
 
         if (!game.activeScene) return;
         if (game.activePanel === 'dev') return;   // the dev panel has the keys: the scene waits
@@ -41,9 +85,10 @@ class SceneSystem {
 
         game.activePanel = 'scene';
 
-        // Esc skips the current scene (does NOT end the tutorial runner)
+        // Esc skips the current scene: its onSkip, else its onDone (a tutorial scene's ends the tutorial)
         if (escTap) {
-            if (scene.onDone) scene.onDone(game);
+            const end = scene.onSkip || scene.onDone;
+            if (end) end(game);
             game.activeScene = null;
             game.activePanel = null;
             return;
@@ -84,11 +129,8 @@ class SceneSystem {
         const REG_TERM  = { x: 58 * 64 + 32, y: 56 * 64 + 32 };
         const DORM_DESK = { x: 48 * 64 + 32, y: 30 * 64 + 32 };
         const MEET      = { x: 47 * 64,      y: 26 * 64 };       // Jordan's spot beside the player's start
-        // Jordan's escorts hold him at their target until released here
-        const releaseJordan = game => {
-            const jordan = _findNpc(game, 'Jordan Burman');
-            if (jordan) jordan.npcState.escort = null;
-        };
+        // Jordan's escorts hold him at their target until the tutorial ends (_finish)
+        const finish = game => self._finish(game);
 
         return new PhaseRunner('tutorial', game.player.agent.name, [
 
@@ -107,6 +149,7 @@ class SceneSystem {
                 },
                 onEnter(game) {
                     const jordan = _findNpc(game, 'Jordan Burman');
+                    game.world.happen(game.player.agent.name, 'met:Jordan Burman');   // (his greeting: you've met him, so his ask's panel needn't greet you again)
                     game.activeScene = {
                         nodes: [{
                             speaker: 'Jordan Burman',
@@ -128,12 +171,13 @@ class SceneSystem {
                                     label: 'No', key: 'n',
                                     action(game) {
                                         game.notifications.push({ message: 'Registration terminal is in the east academic wing.', timer: 6 });
-                                        self.jordan.end(game.world);
+                                        finish(game);
                                     },
                                 },
                             ],
                         }],
                         index: 0,
+                        onSkip: finish,
                     };
                 },
             },
@@ -162,6 +206,7 @@ class SceneSystem {
                                             jordan.npcState.escort = { ...DORM_DESK };
                                             jordan.npcState.says   = "Dorm desk’s back up the stairs.";
                                         }
+                                        self._deskCasey(game);
                                         game.notifications.push({ message: 'Follow Jordan to the dorm desk \u2192', timer: 8 });
                                         self.jordan.complete(game.world, 'dorm_prompt');
                                     },
@@ -169,14 +214,13 @@ class SceneSystem {
                                 {
                                     label: 'No', key: 'n',
                                     action(game) {
-                                        game.notifications.push({ message: 'Pick up your room key at the dorm desk.', timer: 6 });
-                                        releaseJordan(game);
-                                        self.jordan.end(game.world);
+                                        finish(game);
                                     },
                                 },
                             ],
                         }],
                         index: 0,
+                        onSkip: finish,
                     };
                 },
             },
@@ -193,7 +237,8 @@ class SceneSystem {
                 },
             },
 
-            // 4 — Casey hands over the room key
+            // 4 — Casey hands over the room key. She's Deaf: her two lines are written, in the notebook
+            // she holds up (`note`: writing; GDD §2.25), CONTENT §5 "Casey Drummond at the dorm desk"
             {
                 id: 'key_handoff',
                 onEnter(game) {
@@ -202,21 +247,18 @@ class SceneSystem {
                             {
                                 speaker: 'Casey Drummond',
                                 color:   '#aed6f1',
-                                line:    "Hey, welcome. I\u2019m Casey \u2014 I\u2019m on desk this morning. You\u2019re in the new intake?",
+                                line:    "Hi. I\u2019m Casey. I\u2019m on the desk today.",
+                                note:    true,
                             },
                             {
                                 speaker: 'Casey Drummond',
                                 color:   '#aed6f1',
-                                line:    "Here\u2019s your key. Second floor, east hall. Come by the writing center if you need anything \u2014 it\u2019s open to everyone.",
+                                line:    "Your key. Second floor, east hall. I\u2019m at the Writing Center weekday mornings. Come by.",
+                                note:    true,
                             },
                         ],
                         index: 0,
-                        onDone(game) {
-                            game.world.make('dorm-key', game.player.agent.name, 0, undefined, 'Casey Drummond');
-                            game.notifications.push({ message: 'Received: Dorm Key', timer: 4 });
-                            releaseJordan(game);
-                            self.jordan.complete(game.world, 'key_handoff');
-                        },
+                        onDone: finish,
                     };
                 },
             },
@@ -244,5 +286,5 @@ class SceneSystem {
 
 // Shared helper — find a named NPC entity
 function _findNpc(game, name) {
-    return game.entities.find(e => e.agent && e.agent.name === name) || null;
+    return game.people.find(e => e.agent.name === name) || null;
 }

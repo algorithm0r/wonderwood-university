@@ -4,7 +4,9 @@
 // fact of it is an event or an item of the world:
 // - Jordan's `enrolled:<course>`: his course, a container like yours, which his brain works
 //   (DEVPLAN item 65: lectures at a classroom desk, homework, the hand-in, the exams), and, when
-//   the group is founded with it, his `joined:<group>`;
+//   the group is founded with it, his `joined:<group>` and `founded:<group>`. Whoever holds
+//   `founded:` is the group's founder (groupOf): its judge, its sheet's head, its lines; no code
+//   below names him;
 // - everyone else's `joined:<group>` and `left:<group>` (a second is `joined:<group>:2`, and so on),
 //   from the sign-up sheet on the dorm lobby's board: a member while their joins outnumber their
 //   leaves. Leaving costs LEAVE_FAVOR with Jordan and drops the sessions left; there's no floor;
@@ -22,28 +24,34 @@ const studiedOf   = day => `studied:${day}`;
 const attendedOf  = day => `attended-group:${day}`;
 const pooledOf    = day => `pooled:${day}`;
 
-// Whether a course has kinds (its lectures cover them, so notes on them can be pooled): CS 101's pilot
-const hasKinds = course => course.id === params.PILOT.COURSE;
+// Whether a course has kinds (its lectures cover them, so notes on them can be pooled): one on the pilot's way
+const hasKinds = course => !!course.pilot;
 
-// The course Jordan took with the player and when: { course, at }, or null
-function leaderCourse(world) {
-    const [first] = world.eventsOf(params.GROUP.LEADER, 'enrolled:');
+// The course the player's friend (params.FRIEND) took with them and when: { course, at }, or null
+function friendCourse(world) {
+    const [first] = world.eventsOf(params.FRIEND, 'enrolled:');
     const course = first && COURSE_CATALOG.find(c => c.id === first[0]);
     return course ? { course, at: first[1] } : null;
 }
 
-// The group, if Jordan's course has kinds: { id, course, at: his enrolment }, else null
+// The group, once founded (its `founded:` event): { id, course, at: its founding, founder }, else null
 function groupOf(world) {
-    const l = leaderCourse(world);
-    return l && hasKinds(l.course) ? { id: groupKey(l.course), ...l } : null;
+    const [f] = holdersOf(world, 'founded:');
+    const course = f && COURSE_CATALOG.find(c => groupKey(c) === f.id);
+    return course ? { id: f.id, course, at: f.at, founder: f.who } : null;
 }
 
-// The player's first enrolment brings Jordan into the same course, in the same transition (made
-// before theirs, so it's their first); if it has kinds, he founds the group on it, its first member
+// Whether `e` is the group's founder (its lines are theirs)
+const foundsGroup = (game, e) => { const g = groupOf(game.world); return !!g && !!e && !!e.agent && e.agent.name === g.founder; };
+
+// The player's first enrolment brings their friend into the same course, in the same transition
+// (made before theirs, so it's their first); if it has kinds, the friend founds the group on it, its
+// first member
 function enrolWith(world, who, course) {
-    if (world.eventsOf(who, 'enrolled:').length || leaderCourse(world)) return;
-    world.happen(params.GROUP.LEADER, `enrolled:${course.id}`);
-    if (hasKinds(course)) world.happen(params.GROUP.LEADER, `joined:${groupKey(course)}`);
+    const F = params.FRIEND;
+    if (world.eventsOf(who, 'enrolled:').length || friendCourse(world)) return;
+    world.happen(F, `enrolled:${course.id}`);
+    if (hasKinds(course)) { world.happen(F, `joined:${groupKey(course)}`); world.happen(F, `founded:${groupKey(course)}`); }
 }
 
 // A weekly time ({ day, from, to }: Sun = 1, minutes of the day) on each of the quarter's active
@@ -105,13 +113,13 @@ function joinGroup(world, who) {
 function leaveGroup(game, who) {
     const G = params.GROUP, world = game.world, g = groupOf(world);
     if (!g || !memberAt(world, who, g.id)) return null;
-    const e = game.entities.find(x => x.agent && x.agent.name === who && x.runs);
+    const e = game.people.find(x => x.agent.name === who && x.runs);
     const ti = game.systems.find(s => s instanceof TaskInteractionSystem);
     if (e && ti) ti.finishWhere(game, e, c => !!c.studyGroup && c.studyGroup.id === g.id);
     const n = leavesOf(world, who, g.id).length;
     world.happen(who, n ? `left:${g.id}:${n + 1}` : `left:${g.id}`);
-    world.shiftFavor(G.LEADER, who, G.LEAVE_FAVOR);
-    return `${G.LEFT} — ${G.LEADER} ${G.LEAVE_FAVOR >= 0 ? '+' : ''}${G.LEAVE_FAVOR}`;
+    world.shiftFavor(g.founder, who, G.LEAVE_FAVOR);
+    return `${G.LEFT} — ${g.founder} ${G.LEAVE_FAVOR >= 0 ? '+' : ''}${G.LEAVE_FAVOR}`;
 }
 
 
@@ -131,7 +139,7 @@ function sessionsOf(world, quarter, group, who) {
 // step there is a step attended (`studied:`), and the attended event once all but GRACE_STEPS are
 // (its min; its target the whole session). It lists ahead from a week before
 function groupSessionOf(who, group, s) {
-    const G = params.GROUP, early = params.PILOT.ATTEND_EARLY, key = `${group.id}-${s.day}`;
+    const G = params.GROUP, early = group.course.rules.ATTEND_EARLY, key = `${group.id}-${s.day}`;
     const steps = Math.floor((s.to - s.from) / params.CORE.STATIONS[G.STATION].step);
     const work = new NetTask({ id: `group-${key}`, label: 'Study with the group', station: G.STATION, difficulty: 0,
         quality: { min: Math.max(0, steps - G.GRACE_STEPS), target: steps, max: steps },
@@ -142,7 +150,7 @@ function groupSessionOf(who, group, s) {
         { kind: 'attend', key, from: s.from - early, to: s.from, goals: [], tasks: [line] },
         { kind: 'group', key, day: s.day, from: s.from, to: s.to,
           goals: [{ event: attendedOf(s.day), partly: { item: studiedOf(s.day) } }], tasks: [work] }],
-        stakeholders: who === G.LEADER ? [] : [{ agent: G.LEADER, weight: G.WEIGHT }] });
+        stakeholders: who === group.founder ? [] : [{ agent: group.founder, weight: G.WEIGHT }] });
     c.kind = 'group';
     c.ahead = true;
     c.aheadFrom = s.from - 7 * params.COURSES.DAY_MINUTES;
@@ -190,7 +198,7 @@ const cameTo = (world, who, s) => world.held(who, studiedOf(s.day)).some(i => i.
 // { mine: [{ kind, quality, from }], theirs: [{ kind, to }] } (copies to the holder, and of the
 // holder's to others), or null if it had pooled
 function poolNotes(game, c) {
-    const W = game.world, who = c.holder, g = c.studyGroup, s = c.session, N = params.PILOT.NOTES;
+    const W = game.world, who = c.holder, g = c.studyGroup, s = c.session, N = g.course.rules.NOTES;
     if (W.happened(who, pooledOf(s.day)) !== undefined) return null;
     W.happen(who, pooledOf(s.day));
     const came = signersOf(W, g).filter(m => m !== who && memberAt(W, m, g.id, s.to) && cameTo(W, m, s));
@@ -212,7 +220,7 @@ function poolNotes(game, c) {
 
 // "a", "a and b", "a, b and c"
 const andList = xs => xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`;
-const firstName = who => who.split(' ')[0];
+const firstName = who => isLight(who) ? lightName(who) : who.split(' ')[0];   // (a light asker's by seed: entities/askers.js)
 
 // The pooling's toast (CONTENT §4): what you copied and from whom, what was copied of yours
 function pooledText(p) {
@@ -250,24 +258,44 @@ function missedLine(game) {
     const last = sessionsOf(W, Q, g, me).filter(s => s.to <= W.now).pop();
     if (!last || W.held(me, studiedOf(last.day)).some(i => i.quality > 0)) return null;
     const next = groupSessions(Q, g).find(s => s.from > last.from);
-    const until = next ? next.from - params.PILOT.ATTEND_EARLY : dayStart(Q.weekTypes.length * 7 + 1);
+    const until = next ? next.from - g.course.rules.ATTEND_EARLY : dayStart(Q.weekTypes.length * 7 + 1);
     return W.now >= dayStart(last.day + 1) && W.now < until ? byWeek(G.MISSED, last.week) : null;
 }
 
 // The offer: from the sheet's going up, while you've never signed it
 const offerOpen = game => { const g = sheetUp(game.world); return !!g && !joinsOf(game.world, game.player.agent.name, g.id).length; };
 
-// The group's rows of the lines by state (saysOf), first match first
+// The group's rows of the lines by state (saysOf), first match first: its session's while it
+// runs, SESSION_SAYS, before a night's ask (NIGHT_SAYS: CONTENT §4, 90a); then the rest
+const SESSION_SAYS = [
+    { when: (game, e) => foundsGroup(game, e) && !!sessionNow(game), line: sessionLine },
+];
 const GROUP_SAYS = [
-    { who: params.GROUP.LEADER, when: game => !!sessionNow(game), line: sessionLine },
-    { who: params.GROUP.LEADER, when: game => !!missedLine(game), line: missedLine },
-    { who: params.GROUP.LEADER, when: offerOpen, line: params.GROUP.OFFER_LINE },
+    { when: (game, e) => foundsGroup(game, e) && !!missedLine(game), line: missedLine },
+    { when: (game, e) => foundsGroup(game, e) && offerOpen(game), line: params.GROUP.OFFER_LINE },
     { who: params.GROUP.NEIGHBOR.who, when: game => { const s = sessionNow(game); return !!s && game.world.now < s.from + params.GROUP.NEIGHBOR.minutes; },
       line: game => byWeek(params.GROUP.NEIGHBOR.lines, sessionNow(game).week) },
 ];
 
-// Jordan's parting word, by week: a toast in his voice
-const partingWord = week => `"${byWeek(params.GROUP.PARTING, week)}" — ${firstName(params.GROUP.LEADER)}`;
+// The friend's own lines (saysOf), after the group's: his word on his week-2 exam (FRIEND_EXAM)
+const FRIEND_SAYS = [
+    { who: params.FRIEND, when: game => friendExamLine(game), line: params.FRIEND_EXAM.lines },
+];
+
+// Whether it's the friend's exam word's time: his week-`week` exam in the pilot course, the course
+// he took with you, marked (its grader's `marked:`), and his week-`until` group session not begun
+function friendExamLine(game) {
+    const F = params.FRIEND, X = params.FRIEND_EXAM, W = game.world, took = friendCourse(W), g = groupOf(W);
+    if (!took || !took.course.pilot || !g || !game.quarter) return false;
+    const c = (game.courses || []).find(x => x.holder === F && x.course.id === took.course.id);
+    const exam = c && c.windows.find(w => w.kind === 'exam' && !w.final && w.week === X.week);
+    const [marked] = exam ? holdersOf(W, `marked:${F}:${exam.key}`) : [];
+    const until = groupSessions(game.quarter, g).find(s => s.week === X.until);
+    return !!marked && W.now >= marked.at && (!until || W.now < until.from);
+}
+
+// The founder's parting word, by week: a toast in their voice
+const partingWord = (week, founder) => `"${byWeek(params.GROUP.PARTING, week)}" — ${firstName(founder)}`;
 
 
 // ── The sheet (e) ────────────────────────────────────────────────────────────
@@ -277,7 +305,7 @@ const partingWord = week => `"${byWeek(params.GROUP.PARTING, week)}" — ${first
 function sheetLines(world, station) {
     const G = params.GROUP, g = station.id === G.BOARD && sheetUp(world);
     if (!g) return null;
-    const signers = signersOf(world, g).filter(w => w !== G.LEADER);   // Jordan heads it (SHEET_LEADER)
+    const signers = signersOf(world, g).filter(w => w !== g.founder);   // its founder heads it (SHEET_LEADER)
     const signed = signers.flatMap(w => joinsOf(world, w, g.id).map((at, i) => ({ at, line: `${w}${leavesOf(world, w, g.id).length > i ? ' (crossed out)' : ''}` })))
         .sort((a, b) => a.at - b.at);
     return [G.SHEET.join('\n'), [G.SHEET_LEADER, ...signed.map(s => s.line)].map((n, i) => `${i + 1}. ${n}`).join('\n')];

@@ -76,6 +76,7 @@ function loadInto(game, save) {
         }
     }
     syncCourses(game, true);
+    seeKeys(game);                                                          // (a key held through the load isn't a press)
     for (const s of game.systems) if (s.afterLoad) s.afterLoad(game);
     return game;
 }

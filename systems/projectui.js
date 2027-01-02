@@ -12,6 +12,7 @@ const STATUS_COLORS = {
     'available':   '#ffffff',
     'locked':      '#444466',
     'ahead':       '#7f8aa8',     // a window still to come (a shift assigned)
+    'closed':      '#5a5a72',     // only at stations a post keeps closed now (the dark lab)
 };
 
 const STATUS_ICONS = {
@@ -22,6 +23,7 @@ const STATUS_ICONS = {
     'available':   '!',
     'locked':      '○',
     'ahead':       '○',
+    'closed':      '○',
 };
 
 class ProjectUISystem {
@@ -73,23 +75,49 @@ class ProjectUISystem {
         if (!game.courses || !game.player || !game.stationMap) return [];
         const c = trackedOf(game);
         if (!c) return [];
-        const types = nextStations(game.world, doerOf(game.player), c);
-        return Object.values(game.stationMap).filter(s => types.includes(s.type));
+        const types = nextStations(game.world, doerOf(game.player), c), pinned = c.windows.flatMap(w => w.tasks).filter(t => t.at);
+        // never a dark lab or a broken computer; a task pinned to its station (`at`: a fault's fix, a
+        // help beside its computer) lights that one alone, of its type
+        return Object.values(game.stationMap).filter(s => types.includes(s.type) &&
+            (pinned.some(t => t.station === s.type) ? pinned.some(t => t.at === s.id) : stationOpen(game, s)));
     }
 
     // Each next station's props outlined in soft pulsing gold (the menu's selection colour), drawn
-    // from their sprites' own shapes; a station with no prop of its own, its floor cell
+    // from their sprites' own shapes; a station with no prop of its own, whoever sits in its seat, else its floor cell. A station in
+    // a shut building stands in at that building's door nearest the player, seen from outside (a
+    // front door's face, a back door's hood: outsideDoors), outlined once for all its stations
+    // (design/buildings-outside.md §3.1)
     drawNext(ctx, game, stations) {
         if (!stations.length) return;
         const P = params.POINTER, gold = P.COLOR, k = params.ART_SCALE;
         ctx.globalAlpha = P.ALPHA[0] + (P.ALPHA[1] - P.ALPHA[0]) * (0.5 + 0.5 * Math.sin(game.animTime * 2 * Math.PI / P.PULSE));
+        const doors = new Set();
         for (const s of stations) {
+            const door = markAt(game, s);
+            if (door !== undefined) {
+                if (!door || doors.has(`${door.x},${door.y}`)) continue;
+                doors.add(`${door.x},${door.y}`);
+                for (const [colour, width] of [[P.RIM, 3 * k], [gold, k]]) {   // gold inside a dark rim, as the outlines are
+                    ctx.strokeStyle = colour;
+                    ctx.lineWidth = width;
+                    ctx.strokeRect(door.x - k, door.y - k, door.w + 2 * k, door.h + 2 * k);
+                }
+                continue;
+            }
             const props = game.props.filter(p => p.station === s.id && p.sprite && p.sprite.image);
             for (const p of props) {
                 const b = spriteBox(p), ring = outlineOf(p.sprite, b.h / k, gold, P.RIM);
                 ctx.drawImage(ring, b.x - OUTLINE_PAD * k, b.y - OUTLINE_PAD * k, ring.width * k, ring.height * k);
             }
             if (props.length) continue;
+            // (91) a seat's station someone else sits in (Casey's, across the book club's table): them,
+            // outlined as a prop is, not its floor cell, where nobody is (the lead, 1-1: the box framed Alex's head)
+            const sitter = sitterAt(game, s, game.player);
+            if (sitter && sitter.sprite && sitter.sprite.image && !sitter.flip) {
+                const b = spriteBox(sitter), ring = outlineOf(sitter.sprite, b.h / k, gold, P.RIM);
+                ctx.drawImage(ring, b.x - OUTLINE_PAD * k, b.y - OUTLINE_PAD * k, ring.width * k, ring.height * k);
+                continue;
+            }
             const ts = game.currentLevel.tileSize;
             ctx.strokeStyle = gold;
             ctx.lineWidth = k;
@@ -99,11 +127,15 @@ class ProjectUISystem {
     }
 
     // A station shows itself only while the player can use it: its name, over the floor marker
-    // RenderSystem draws (design/ui-assets.md row 21)
+    // RenderSystem draws (design/ui-assets.md row 21); never a staff station (Marriott's side of
+    // his desk, the lectern: params.CORE.STATIONS' `staff`), which isn't the player's; nor while the
+    // player stands on its cell (the office desk's, a floor cell), where it would print over them
     drawStations(ctx, game) {
         if (!game.stationMap) return;
+        const ts = game.currentLevel.tileSize, me = entityCentre(game.player), cell = p => `${Math.floor(p.x / ts)},${Math.floor(p.y / ts)}`;
         for (const station of Object.values(game.stationMap)) {
-            if (!nearPlayer(game, station, params.INTERACT_RADIUS)) continue;
+            const core = params.CORE.STATIONS[station.type];
+            if (!nearPlayer(game, station, params.INTERACT_RADIUS) || (core && core.staff) || cell(station) === cell(me) || seenAt(game, station) < 1) continue;
             ctx.fillStyle = station.color;
             ctx.textAlign = 'center';
             drawText(ctx, station.name, station.x, station.y + 24, 'note');
@@ -117,12 +149,11 @@ class ProjectUISystem {
     // window closes, and its board title over it; after it, until the next one, caught (you worked
     // it and gained) or missed
     drawExample(ctx, game) {
-        const board = game.stationMap[params.PILOT.BOARD];
-        if (!board || !game.courses || !game.player) return;
+        if (!game.courses || !game.player) return;
         const now = game.world.now, k = params.ART_SCALE;
         for (const c of containersOf(game, game.player.agent.name)) {
-            const lecture = c.windows.find(w => w.kind === 'class' && now >= w.from && now < w.to);
-            if (!lecture) continue;
+            const lecture = c.windows.find(w => w.kind === 'class' && now >= w.from && now < w.to), board = c.course && game.stationMap[c.course.board];
+            if (!lecture || !board) continue;
             const shown = c.windows.filter(w => w.kind === 'example' && w.from >= lecture.from && w.from <= now).pop();
             if (!shown) continue;
             const open = now < shown.to, caught = game.world.happened(game.player.agent.name, `caught:${shown.tasks[0].id}`) !== undefined;
@@ -146,11 +177,20 @@ class ProjectUISystem {
         }
     }
 
+    // What it draws, it keeps as game.promptBox (in the world's coordinates, or null), so the labels
+    // over people rise clear of it (RenderSystem.drawLabels): a bubble of whoever you sit across from
     drawInteractionPrompt(ctx, game) {
+        game.promptBox = null;
         if (!game.interactionPrompt) return;
         const p    = game.interactionPrompt;
         const menu = game.stationMenu;
         const mode = p.core.mode;
+
+        // A station a post keeps closed now (the dark lab: closedLine)
+        if (p.closed && !p.live) {
+            game.promptBox = this.drawPromptChip(ctx, p, mode, p.closed, STATUS_COLORS.ahead);
+            return;
+        }
 
         // A pooled station the player can't work at now (TaskInteractionSystem.seatFor): someone
         // else is at this one, or every seat is taken and the player waits in line for one
@@ -160,7 +200,7 @@ class ProjectUISystem {
             const label = p.seat === 'taken' ? `Taken: another ${p.station.name.toLowerCase()} may be free`
                         : place < 0 ? `All ${core.capacity} ${many} taken. E: wait in line`
                         : `In line: ${['next', '2nd', '3rd'][place] || `${place + 1}th`} for one of ${core.capacity} ${many}`;
-            this.drawPromptChip(ctx, p, mode, label, '#f5c842');
+            game.promptBox = this.drawPromptChip(ctx, p, mode, label, '#f5c842');
             return;
         }
 
@@ -180,11 +220,13 @@ class ProjectUISystem {
                                                    ...choices.map((c, i) => padX * 2 + rowW(c, i) + 56)));
             const panelH  = padTop + choices.length * lineH + 6;
 
-            // over the player's head, but never above the top of the view (the final's twelve rows)
+            // over the player's head, but never above the top of the view (the final's twelve rows);
+            // at a table reached across, under their feet (promptUnder)
             const bx = p.x - panelW / 2;
-            const by = Math.max(p.headY - panelH - 4, (game.camera ? game.camera.y : 0) + 4);
+            const by = promptUnder(p) ? p.footY + 4 : Math.max(p.headY - panelH - 4, (game.camera ? game.camera.y : 0) + 4);
 
             drawPanel(ctx, 'menu', bx, by, panelW, panelH);
+            game.promptBox = { x: bx, y: by, w: panelW, h: panelH };
             const ink = PANEL_LOOKS.menu.ink;
 
             ctx.textAlign = 'center';
@@ -245,24 +287,25 @@ class ProjectUISystem {
         const progress = `${q}/${target}${q > 0 && target > 0 ? ` ${gradeFromPct(q / target)}` : ''}`;
         const waiting = p.live && p.live.station.queue(game.world).length ? ' · someone waits' : '';
         const label = mode === 'submit'    ? (handsIn(task, container) ? `E: Hand in — ${container.label}` : `E: ${task.label}`)
-                    : mode === 'passive'   ? `${task.label} — ${q}/${task.quality.max}`
+                    : mode === 'passive'   ? (task.quality.max ? `${task.label} — ${q}/${task.quality.max}` : task.label)   // (nothing to count: hanging out with Jordan)
                     : mode === 'triggered' ? (p.live ? `${task.label} — running… ${progress}` : `E: Start — ${task.label}`)
                     : p.live               ? `${task.label} — ${progress}${waiting}`
                     : status === 'in-progress' ? `E: Continue — ${task.label} [${progress}]`
                     : `E: Start — ${task.label}`;
-        this.drawPromptChip(ctx, p, mode, label,
+        game.promptBox = this.drawPromptChip(ctx, p, mode, label,
             mode === 'submit' ? '#a78bfa' : mode === 'triggered' ? '#29b6f6' : '#f5c842',
             p.live && p.live.stepLength() > 0 ? p.live.elapsed / p.live.stepLength() : null,
             zoneTag(game.world, doerOf(game.player), task));
     }
 
-    // The prompt's chip, above the head so the figure (seated or standing) stays in view: the
+    // The prompt's chip, above the head so the figure (seated or standing) stays in view, or at a
+    // table reached across, under the feet (promptUnder): the
     // mode's icon, the label and, with `tag`, the task's zone against you (zoneTag); with `step`
     // (0..1), a bar along its foot filling toward the next step while a run is live, so holding E
     // never looks dead
     drawPromptChip(ctx, p, mode, label, color, step = null, tag = null) {
         const tw = ICON_SIZE + 4 + textWidth(label, 'textBold') + textWidth(zoneText(tag), 'textBold') + 12;
-        const cx = p.x - tw / 2, cy = p.headY - 4 - ICON_SIZE;
+        const cx = p.x - tw / 2, cy = promptUnder(p) ? p.footY + 4 : p.headY - 4 - ICON_SIZE;
         drawPanel(ctx, 'chip', cx, cy, tw, ICON_SIZE);
         if (step !== null) {
             ctx.fillStyle = '#333';
@@ -275,6 +318,7 @@ class ProjectUISystem {
         ctx.textAlign = 'left';
         drawText(ctx, label, cx + ICON_SIZE + 4, cy + 23, 'textBold');
         drawZoneTag(ctx, tag, cx + ICON_SIZE + 4 + textWidth(label, 'textBold'), cy + 23, false, 'textBold');
+        return { x: cx, y: cy, w: tw, h: ICON_SIZE };
     }
 
     // ── Screen-space ──────────────────────────────────────────────────────────
@@ -321,9 +365,13 @@ class ProjectUISystem {
         if (!game.courses || !game.player) return;
         const W = game.world;
         // a container that's done (its goals met) leaves the list; its tasks stay at their stations
-        const lists = workLists(game);
-        if (!lists.length) return;
-        const tracked = trackedOf(game, lists);
+        const all = workLists(game);
+        if (!all.length) return;
+        const tracked = trackedOf(game, all);
+        // (an overdue homework's one line, its name and "late", till it's tracked: byDeadline; and a
+        // shift not begun, its name and time, till its line is up, an hour before, or it's tracked)
+        const ahead = l => !!l.c.shift && l.c.windows.every(w => W.now < w.from);
+        const lists = shownOrder(all, tracked, game.player.settings.tracked).map(l => (l.late || ahead(l)) && l.c !== tracked ? { ...l, rows: [], pending: [], folded: true } : l);
 
         const panelW  = game.projectListCollapsed ? 260 : 340;   // narrower collapsed (P): titles only
         const margin  = 10;
@@ -336,15 +384,25 @@ class ProjectUISystem {
         let totalH = margin;
         // a container's prompt (what a programming assignment's handout says) and progress (what's
         // left before it's done: the textbook's chapters short), on lines of their own under its name
-        for (const l of lists) l.progress = [l.c.prompt && l.c.prompt(W), l.c.progress && l.c.progress(W)].filter(Boolean)
+        // (a homework only waiting on its mark shows that, not its prompt or its code's lines)
+        for (const l of lists) l.progress = (l.rows.length ? [l.c.prompt && l.c.prompt(W), l.c.progress && l.c.progress(W)] : []).filter(Boolean)
             .flatMap(text => wrapText(text, panelW - 16, 'note'));
-        for (const l of lists) totalH += collapsed ? lineH : headH + l.progress.length * TEXT_LINE + (l.rows.length + this.codeRows(game, l.c).length) * lineH + pad;
+        // (each wrapped to the panel, its icon on its first line: "Needs the handout: Dr. Marriott's
+        // office hours" is wider than a row)
+        for (const l of lists) l.code = (l.rows.length ? this.codeRows(game, l.c) : [])
+            .flatMap(r => wrapText(r.text, panelW - 40, 'note').map((text, i) => ({ icon: i ? null : r.icon, text })));
+        // (a homework needing its handout: its rows folded away, all locked till it's in hand)
+        for (const l of lists) if (handoutNeeded(W, l.c)) l.rows = [];
+        // an order (entities/orders.js), or a fault nobody's asked about, is one line, its row: what,
+        // its patience left (an order's) and where
+        const single = l => !!(l.c.order || l.c.fault);
+        for (const l of lists) totalH += collapsed || l.folded ? lineH + (collapsed ? 0 : pad) : (single(l) ? 0 : headH) + l.progress.length * TEXT_LINE + (l.rows.length + l.code.length + l.pending.length) * lineH + pad;
         totalH += collapsed ? margin : lineH;   // expanded, the hint line at its foot
         // The tracked entry's name, starred in the pointer's gold (its stations lit: drawNext)
         const title = (l, w) => {
-            const star = l.c === tracked ? '\u2605 ' : '';
+            const star = l.c === tracked ? '\u2605 ' : '', late = l.late ? ' \u00b7 late' : '';
             ctx.fillStyle = star ? '#f5c842' : l.c.handedIn ? ink.title : '#a0c4ff';
-            drawText(ctx, fitText(star + l.c.label, w, 'textBold'), px + 8, curY + 14, 'textBold');
+            drawText(ctx, fitText(star + l.c.label, w - textWidth(late, 'textBold'), 'textBold') + late, px + 8, curY + 14, 'textBold');
         };
 
         const canvasW = ctx.canvas.width;
@@ -385,10 +443,11 @@ class ProjectUISystem {
         // exam, until the exam); and its hint, if it has one
         const header = c => {
             if (c.header) return c.header(W);                  // its own (a shift's)
-            const w = c.offered(W.now)[0].window, hint = c.hint ? ` · ${c.hint}` : '';
+            const o = c.offered(W.now)[0], w = o && o.window, hint = c.hint ? ` · ${c.hint}` : '';
             const open = kinds => c.windows.find(x => kinds.includes(x.kind) && W.now >= x.from && W.now < x.to);
             const attend = open(['attend']), session = open(['class', 'exam']);
             if (c.handedIn) return `due ${whenText(c.windows[0].to)}, week ${minuteParts(c.windows[0].to).week}${hint}`;
+            if (!w) return c.hint || '';                       // (nothing open: only waiting on a mark)
             if (w.kind === 'office-hours') return `office hours, until ${clockText(w.to)}${hint}`;
             if (attend && W.happened(c.holder, `attended:${attend.key}`) === undefined) return `${sessionPlace(game, c, attend)}, sit by ${clockText(attend.by)}${hint}`;
             if (session) return `${sessionPlace(game, c, session)}, until ${clockText(session.to)}${hint}`;
@@ -399,19 +458,24 @@ class ProjectUISystem {
         };
 
         lists.forEach((l, i) => {
-            const isClass = !l.c.handedIn;
-            title(l, panelW - 16);
-            ctx.fillStyle = isClass ? '#5a7aaa' : '#7986cb';
-            drawText(ctx, fitText(header(l.c), panelW - 16, 'note'), px + 8, curY + 14 + TEXT_LINE, 'note');
-            curY += headH;
+            const isClass = !l.c.handedIn, one = single(l);
+            if (l.folded) {
+                title(l, panelW - 16);
+                curY += lineH;
+            } else if (!one) {
+                title(l, panelW - 16);
+                ctx.fillStyle = isClass ? '#5a7aaa' : '#7986cb';
+                drawText(ctx, fitText(header(l.c), panelW - 16, 'note'), px + 8, curY + 14 + TEXT_LINE, 'note');
+                curY += headH;
+            }
             for (const line of l.progress) {
                 drawText(ctx, line, px + 8, curY + 10, 'note');
                 curY += TEXT_LINE;
             }
-            for (const row of this.codeRows(game, l.c)) {
-                drawIcon(ctx, row.icon, px + 8, curY + 1, 0, 1);
+            for (const row of l.code) {
+                if (row.icon) drawIcon(ctx, row.icon, px + 8, curY + 1, 0, 1);
                 ctx.fillStyle = ink.text;
-                drawText(ctx, fitText(row.text, panelW - 40, 'note'), px + 28, curY + 14, 'note');
+                drawText(ctx, row.text, px + 28, curY + 14, 'note');
                 curY += lineH;
             }
 
@@ -428,13 +492,17 @@ class ProjectUISystem {
                     continue;
                 }
                 const graded = quality > 0 && target > 0, barred = status === 'in-progress' || status === 'target';
-                const nameEnd = barred ? barX - 8 : graded ? gradeX - 24 : gradeX;
-                ctx.fillStyle = STATUS_COLORS[status] || '#888';
-                drawText(ctx, STATUS_ICONS[status], px + 8, base, 'body');
+                // what's drawn at the right: a handed-in work's grade, else how far toward its target;
+                // the name ends short of it, whatever its width ("A+++")
+                const mark = !graded ? null : l.c.handedIn ? { text: gradeFromPct(quality / target), font: 'bodyBold' } : { text: `${quality}/${target}`, font: 'noteBold' };
+                const nameEnd = barred ? barX - 8 : mark ? gradeX - textWidth(mark.text, mark.font) - 2 : one ? px + panelW : gradeX;   // (an order has no grade: its line runs on)
+                ctx.fillStyle = one && l.c === tracked ? '#f5c842' : STATUS_COLORS[status] || '#888';   // (an order's star in its status's place)
+                drawText(ctx, one && l.c === tracked ? '\u2605' : STATUS_ICONS[status], px + 8, base, 'body');
                 const glyph = task.kind ? `kind_${task.kind}` : task.icon, nameX = px + 26 + (glyph ? 20 : 0);
                 if (glyph) drawIcon(ctx, glyph, px + 24, curY + 1, 0, 1);
-                // its zone against you after its name, the name cut short to leave it room
-                const tag = r.status === 'locked' || r.status === 'ahead' ? null : zoneTag(W, doerOf(game.player), task), tagW = textWidth(zoneText(tag), 'note');
+                // its zone against you after its name (rowTag), the name cut short to leave it room; a
+                // handed-in step's grade takes its place (done, its zone says nothing)
+                const tag = one || (graded && l.c.handedIn) ? null : rowTag(W, doerOf(game.player), r), tagW = textWidth(zoneText(tag), 'note');
                 const name = fitText(task.label, nameEnd - 8 - nameX - tagW, 'body');
                 drawText(ctx, name, nameX, base, 'body');
                 const at = nameX + textWidth(name, 'body') + drawZoneTag(ctx, tag, nameX + textWidth(name, 'body'), base) + 6;
@@ -443,15 +511,12 @@ class ProjectUISystem {
                     drawText(ctx, fitText(`· ${where}`, nameEnd - 8 - at, 'note'), at, base, 'note');
                 }
                 // a handed-in work's grade; anything else (notes, a practice) how far toward its target
-                if (graded && l.c.handedIn) {
-                    const grade = gradeFromPct(quality / target);
-                    ctx.fillStyle = grade.startsWith('A') ? '#f5c842' : grade === 'B' ? '#81c784'
+                if (mark) {
+                    const grade = mark.text;
+                    ctx.fillStyle = !l.c.handedIn ? (quality >= target ? '#9ccc65' : '#c0c0d0')
+                                  : grade.startsWith('A') ? '#f5c842' : grade === 'B' ? '#81c784'
                                   : grade === 'C' ? '#ffc107' : grade === 'D' ? '#ff9800' : '#ef5350';
-                    drawText(ctx, grade, gradeX, base, 'bodyBold', undefined, 'right');
-                    ctx.textAlign = 'left';
-                } else if (graded) {
-                    ctx.fillStyle = quality >= target ? '#9ccc65' : '#c0c0d0';
-                    drawText(ctx, `${quality}/${target}`, gradeX, base, 'noteBold', undefined, 'right');
+                    drawText(ctx, grade, gradeX, base, mark.font, undefined, 'right');
                     ctx.textAlign = 'left';
                 }
                 if (barred) {
@@ -460,6 +525,12 @@ class ProjectUISystem {
                     ctx.fillStyle = STATUS_COLORS[status];
                     ctx.fillRect(barX, base - 9, barW * Math.min(1, quality / Math.max(1, target)), 8);
                 }
+                curY += lineH;
+            }
+            // work handed in, waiting on its mark: dim, no pointer (entities/marking.js)
+            for (const line of l.pending) {
+                ctx.fillStyle = ink.dim;
+                drawText(ctx, fitText(line, panelW - 16, 'note'), px + 8, curY + 14, 'note');
                 curY += lineH;
             }
 
@@ -473,10 +544,9 @@ class ProjectUISystem {
                 ctx.stroke();
             }
         });
-        // the hint line: what the star means, and the key that moves it
+        // the hint line: what the star means while something's lit, and the key that moves it
         ctx.fillStyle = ink.dim;
-        drawText(ctx, fitText(`\u2605 lit on the map${lists.length > 1 ? ' \u00b7 T: track another' : ''}`, panelW - 16, 'note'),
-            px + 8, curY + 10, 'note');
+        drawText(ctx, fitText(workListHint(this.nextOnMap(game).length, lists.length), panelW - 16, 'note'), px + 8, curY + 10, 'note');
 
         ctx.restore();
     }
@@ -484,14 +554,17 @@ class ProjectUISystem {
     // A programming assignment's lines under its name in the work list (entities/pilot.js): what you
     // know of its code's bugs (bugReadout: unknown, a range, found, or none), and where its
     // printout is: "job 3 of 5" in the one queue (its own and the others' ahead), in the tray, or in
-    // hand with the bugs it carries. [{ icon, text }], none for anything else
+    // hand with the bugs it carries; and first, while you've not got the handout its work needs
+    // (late or not there: Write Code's), where it's to be had (COURSES.LATE). [{ icon, text }], none
+    // for anything else
     codeRows(game, c) {
         if (!c.kinds) return [];
-        const W = game.world, who = c.holder, K = c.kinds, rows = [];
+        const W = game.world, who = c.holder, K = c.kinds, rows = [], L = params.COURSES.LATE;
+        if (handoutNeeded(W, c)) rows.push({ icon: 'it_printout', text: `${L.needs}: ${c.course.instructor}'s ${L.at}` });
         // each problem you've begun (a homework has three: easier, core, harder), named if more than one
         const begun = (c.problems || [{ kinds: K }]).filter(p => W.held(who, p.kinds.code).length);
         for (const p of begun) {
-            const readout = bugReadout(W, who, p.kinds, c.writeMarks);
+            const readout = bugReadout(W, who, p.kinds, c.writeMarks, c.course.rules.FLAW);
             if (readout) rows.push({ text: begun.length > 1 ? `${p.name}: ${readout}` : readout,
                                      icon: readout.startsWith('?') ? 'bug_unknown' : readout.includes('–') ? 'bug_range'
                                          : readout.startsWith('0 ') ? 'bug_fixed' : 'bug_found' });
@@ -500,8 +573,8 @@ class ProjectUISystem {
         const mine = jobs.findIndex(j => j.kind === `job:${K.out}` && j.maker === who);
         const count = list => list.reduce((n, j) => n + j.ahead + 1, 0);
         if (mine >= 0) rows.push({ icon: 'it_printout', text: `printing: job ${count(jobs.slice(0, mine + 1))} of ${count(jobs)}` });
-        if (W.holds({ item: K.out, from: params.PILOT.PRINT_ROOM, mine: true }, who)) rows.push({ icon: 'it_printout', text: 'printout in the tray' });
-        else if (W.held(who, K.out).length) rows.push({ icon: 'it_printout', text: `printout in hand, ${W.held(who, K.out)[0].bugs} bugs in it` });
+        if (W.holds({ item: K.out, from: params.PRINTER.ROOM, mine: true }, who)) rows.push({ icon: 'it_printout', text: 'printout in the tray' });
+        else if (W.held(who, K.out).length) rows.push({ icon: 'it_printout', text: `printout in hand, ${W.held(who, K.out)[0].bugs} ${c.course.rules.FLAW.many} in it` });
         return rows;
     }
 
@@ -554,7 +627,7 @@ class ProjectUISystem {
             return;
         }
         if (!task.kind && !task.produces.some(pr => pr.item && pr.item.startsWith('notes:'))) return;
-        const N = params.PILOT.NOTES, kinds = params.PILOT.KINDS, rowH = 6 * k * 2, width = 260, height = 6 * k + (kinds.length + 1) * rowH;
+        const N = course.rules.NOTES, kinds = course.rules.KINDS, rowH = 6 * k * 2, width = 260, height = 6 * k + (kinds.length + 1) * rowH;
         drawPanel(ctx, 'notebook', x, y, width, height);
         const ink = PANEL_LOOKS.notebook.ink;
         drawText(ctx, `Notes — ${courseCode(course.label)}`, x + 14 * k, y + 6 * k + 16, 'noteBold', ink.title);
@@ -575,22 +648,17 @@ class ProjectUISystem {
     }
 
     drawNotifications(ctx, game) {
-        if (!game.notifications || game.notifications.length === 0) return;
-
-        const canvasW = ctx.canvas.width;
-
-        let ny = 16;
-        for (let n of game.notifications.slice(0, 4)) {
-            const alpha = Math.min(n.timer, 1.0);
-            const tw    = textWidth(n.message, 'large') + 20;
-            const nx    = (canvasW - tw) / 2;
-
-            ctx.globalAlpha = alpha;
-            drawPanel(ctx, 'chip', nx, ny, tw, TEXT_LINE + 4);
+        for (const { n, x, y, w, h } of topChips(game, ctx.canvas.width).filter(c => c.n)) {
+            ctx.globalAlpha = Math.min(n.timer, 1.0);
+            drawPanel(ctx, 'chip', x, y, w, h);
             ctx.fillStyle = PANEL_LOOKS.chip.ink.text;
-            drawText(ctx, n.message, nx + 10, ny + 18, 'large');
+            drawText(ctx, n.message, x + 10, y + 18, 'large');
             ctx.globalAlpha = 1;
-            ny += TEXT_LINE + 16;
         }
     }
 }
+
+// (91) Whether the prompt goes under the player's feet, not over their head: at a station reached
+// across a table (its `reach`: the book club's), where who's talking and what they hold up sit
+// above you (the lead, 1-1: "Read Casey's notes" covered Casey and her notebook)
+const promptUnder = p => !!p.station && !!p.station.reach;

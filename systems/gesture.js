@@ -32,6 +32,9 @@ class GestureSystem {
                 animator.gesture = null;
                 continue;
             }
+            // their written words up (a scene's `note` line: writing), the notebook held up while they are
+            if (writing(game, entity) && set.play.note) { playCue(entity, animator.note = animator.note || { gesture: 'note', hold: 2 }, mode, deltaTime); continue; }
+            animator.note = null;
             if (animator.cue) { playCue(entity, animator.cue, mode, deltaTime); continue; }
             if (animator.gesture && animator.gesture.cue) animator.gesture = null;   // its scene ended
             if (animator.scene) continue;   // between a scene's steps
@@ -65,7 +68,9 @@ class GestureSystem {
 // A small scene's cue (SmallSceneSystem), played in place of any idle gesture: a gesture of the
 // character's by name (at work only as a cycle ends, as any gesture), ['talk', s] its talk loop
 // facing the step's other talker (cue.to), or a wait, the frame left as AnimationSystem drew it.
-// cue.done once played; cut off (the mode changed), it plays again from its start
+// cue.done once played; cut off (the mode changed), it plays again from its start. A cue that
+// `hold`s keeps playing from that frame to the one before its last (a notebook held up) until it's
+// taken away
 function playCue(entity, cue, mode, dt) {
     const { animator, sprite } = entity;
     if (cue.wait !== undefined) {
@@ -84,8 +89,10 @@ function playCue(entity, cue, mode, dt) {
             : { image: animator.gestures.play[cue.gesture], time: 0, mode, cue };
         animator.row = playing.row || 0;   // a gesture faces us (dirIndex8's south)
     }
-    const fps = playing.fmt ? playing.fmt.fps : params.GESTURE.fps, frame = Math.floor(playing.time * fps);
-    const over = playing.fmt ? playing.time >= cue.talk : frame >= playing.image.width / sprite.frameWidth;
+    const fps = playing.fmt ? playing.fmt.fps : params.GESTURE.fps, n = playing.image.width / sprite.frameWidth;
+    let frame = Math.floor(playing.time * fps);
+    if (!playing.fmt && cue.hold !== undefined && frame >= n - 1) frame = cue.hold + (frame - cue.hold) % (n - 1 - cue.hold);
+    const over = playing.fmt ? playing.time >= cue.talk : cue.hold === undefined && frame >= n;
     if (over) { cue.done = true; animator.gesture = null; return; }
     playing.time += dt;
     sprite.image  = playing.image;
@@ -94,12 +101,13 @@ function playCue(entity, cue, mode, dt) {
 }
 
 // What a gesture may play over now: 'idle', standing idle; 'work', at work done standing, in its
-// own sheet; else null: walking, talking or talked to, seated, or dressed for the look (a coat)
+// own sheet; else null: walking, talking or talked to, seated (but facing us, drawn as if standing:
+// a far bench's, 91), or dressed for the look (a coat)
 function gestureMode(entity, game, look) {
     const { animator } = entity;
     if (charSheets(entity, look, game) !== animator.sheets) return null;
     const wanted = charState(entity, game);
-    if (wanted === 'idle' && animator.state === 'idle') return 'idle';
+    if (animator.state === 'idle' && (wanted === 'idle' || (animator.seat && animator.seat.front))) return 'idle';   // (91) or sat facing us, standing drawn
     if (wanted === 'work' && animator.state === 'work' && !animator.seat) return 'work';
     return null;
 }

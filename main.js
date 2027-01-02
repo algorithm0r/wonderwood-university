@@ -47,11 +47,12 @@ function buildGame(gameEngine, playerName, outfit = params.PLAYER_OUTFIT) {
     // Systems — order matters
     gameEngine.addSystem(new ClockSystem());            // 1.  Advance game time
     gameEngine.addSystem(new SeasonSystem());           //     Dress the campus for the season and weather
-    gameEngine.addSystem(new CourseSystem());           // 2.  The world's now; homework spawned, courses judged
+    gameEngine.addSystem(new PlayerInputSystem());      // 2.  Read player input
+    gameEngine.addSystem(new NPCSystem());              // 3.  NPC movement decisions
+    gameEngine.addSystem(new TaskInteractionSystem());  // 4.  Work at stations: runs on the core
+    // (what judges a window at its end comes after the runs, so their last step lands first)
+    gameEngine.addSystem(new CourseSystem());           // 5.  Homework spawned, courses judged
     gameEngine.addSystem(new PilotSystem());            //     CS 101's exams, printer, library borrowers, office-hours requests
-    gameEngine.addSystem(new PlayerInputSystem());      // 3.  Read player input
-    gameEngine.addSystem(new NPCSystem());              // 4.  NPC movement decisions
-    gameEngine.addSystem(new TaskInteractionSystem());  // 5.  Work at stations: runs on the core
     gameEngine.addSystem(new JobSystem());              //     The café job: the hook, the weekly draw, shifts judged and paid
     gameEngine.addSystem(new StudyGroupSystem());       //     Jordan's study group: sessions judged, notes pooled
     gameEngine.addSystem(new PostSystem());             //     Standing jobs: each shift judged at its end
@@ -91,8 +92,7 @@ function buildGame(gameEngine, playerName, outfit = params.PLAYER_OUTFIT) {
         home:         T(5, 7),    // House 1
         work:         T(10, 67),  // Faculty Offices
         workHours:    { arrive: 120, depart: 720 },
-        gigs:         sceneGigs('Dr. Marriott', CAMPUS.stations),   // his coffee (small scene 1: params.SCENES)
-        commitments:  ['teaches:cs-101'],   // lecturing, at the Lecture Hall's board (entities/posts.js)
+        // (his teaching and office hours: CS 101's file, courses/cs-101.js)
         speechText:   'Office hours posted on my door.',
         lectureText:  "All right, so let's take a look.",
         dialogueLines: [
@@ -106,7 +106,6 @@ function buildGame(gameEngine, playerName, outfit = params.PLAYER_OUTFIT) {
         home:         T(42, 6),   // House 4
         work:         T(45, 43),  // Bio Lab
         workHours:    { arrive: 120, depart: 720 },
-        gigs:         sceneGigs('Dr. Chebib', CAMPUS.stations),     // something different at the café (small scene 2)
         commitments:  ['teaches:bio-101'],
         speechText:   'Bio lab is open most mornings.',
         lectureText:  'Life: trying very hard not to die.',
@@ -122,7 +121,7 @@ function buildGame(gameEngine, playerName, outfit = params.PLAYER_OUTFIT) {
         home:         T(6, 19),   // Condo 1
         work:         T(12, 59),  // Stats & Soc Sci: the seminar table's west front chair, facing it
         workHours:    { arrive: 120, depart: 720 },
-        commitments:  ['teaches:stats-101'],
+        // (her teaching and office hours: Stats 101's file, courses/stats-101.js)
         speechText:   'Stats — more useful than you think.',
         lectureText:  'Your instincts are wrong. Good.',
         dialogueLines: [
@@ -226,9 +225,10 @@ function buildGame(gameEngine, playerName, outfit = params.PLAYER_OUTFIT) {
 
     createAcademic(gameEngine, 'Sam Park', 'graduate', '#e88c5a', {
         home:         T(40, 21),  // Apt A
-        work:         T(41, 56),  // CS Lab
+        work:         T(47, 61),  // CS Lab: the aide's desk, the front row beside the door's lane
         workHours:    { arrive: 180, depart: 660 },
-        commitments:  ['staffs:cs-lab'],   // managing the lab: at one of its computers, through his hours
+        commitments:  ['staffs:cs-lab', 'staffs:cs-ra'],   // keeping the lab open (his shifts) and his RA hours (params.POSTS); CS 101's marking is its file's
+        skills:       { coding: 400 },   // (73e) a grad student's, past the quarter's hardest hand-up: a stand-in for Chris (job-shape §12)
         speechText:   "CS lab's open while I'm on shift.",
         dialogueLines: [
             'Sam Park — CS grad student.',
@@ -295,6 +295,7 @@ function buildGame(gameEngine, playerName, outfit = params.PLAYER_OUTFIT) {
         home:         T(51, 32),  // Dorm
         work:         T(47, 31),  // Dorm lobby, beside the desk: the student guide
         workHours:    { arrive: 180, depart: 600 },  // 9am–4pm
+        skills:       { writing: 50, reading: 50, stats: 25 },   // his aptitude (job-shape §4.5): the designer's stand-ins until Chris sets them (§12)
         speechText:   'Hey! You new here too?',
         dialogueLines: [
             'Jordan Burman. You just arrive?',
@@ -303,10 +304,22 @@ function buildGame(gameEngine, playerName, outfit = params.PLAYER_OUTFIT) {
         ],
     });
 
+    // Two CS 101 students, whoever they are (design/job-shape.md §4.4; names CONTENT's): CS 101 from
+    // the start (its file's `cast`), whatever the player takes; dressed from the wardrobe (npcOutfit), no portrait, no
+    // story. Nothing in their logic depends on who they are. Their stand-in: the library's reading
+    // room, 9am–4pm
+    for (const [name, color, home, work] of [['Kevin Tran', '#9fc5e8', T(46, 32), T(19, 60)],
+                                             ['Heather Doyle', '#f4b6c2', T(48, 33), T(21, 61)]])
+        createAcademic(gameEngine, name, 'undergraduate', color, {
+            home, work,                      // a dorm room; the reading room
+            workHours:   { arrive: 180, depart: 600 },
+        });
+
     // Where each building shows its name as the player nears its door (a ruin carries none). A Larch
     // Hill home's plate names who lives there, from the homes assigned above
-    const homes = gameEngine.entities.filter(e => e.npc && e.npc.home);
-    const everyone = gameEngine.entities.filter(e => e.agent).map(e => e.agent.name);
+    gameEngine.people = gameEngine.entities.filter(e => e.agent);   // everyone with an agent, as built (addEntity keeps it after, the loop drops the removed)
+    const homes = gameEngine.people.filter(e => e.npc && e.npc.home);
+    const everyone = gameEngine.people.map(e => e.agent.name);
     const plate = b => !LARCH_HILL.some(lot => lot.col === b.col && lot.row === b.row) ? b.name
         : homePlate(homes.filter(e => livesIn(e, b)).map(e => e.agent.name), everyone);
     gameEngine.buildingSigns = CAMPUS.buildings.filter(b => !b.ruin).map(b => buildingSign(CAMPUS, b, plate(b))).filter(Boolean);

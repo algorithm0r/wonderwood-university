@@ -406,41 +406,53 @@ const CAMPUS = {
         // ── Larch Hill ───────────────────────────────────────────────────
         ...LARCH_HILL.map(({ name, col, row, width, height, kit, finish, hours }) => ({ name, col, row, width, height, kit, finish, hours })),
         { name: 'The Ballast',       col: 19, row: 29, width: 12, height: 7, kit: 'ballast',
+          card: {},                     // at its hood: its only doors are under the roof (design/buildings-outside.md §2)
+          frontWindow: 'dayFront',      // unlit by day under its CLOSED card (the AD 12-31); the same glass as `pane` at night
           hours: { weekdays: [17, 24], weekends: [14, 26] } },
         { name: 'Dorm',              col: 39, row: 29, width: 22, height: 7, kit: 'dorm',
           hours: { daily: [6, 26] } },                                  // the lobby desk; the player's room
 
         // ── West Academic Wing ───────────────────────────────────────────
         { name: 'Physics Lab',       col:  5, row: 42, width: 12, height:  8, kit: 'uwtBrick', finish: 'physics', windows: [7, 9],
+          door: 'ochre', card: {}, mark: 'physics',   // (design/buildings-outside.md §1, §2: its door, card and mark)
           hours: { weekdays: [7, 19], weekends: [9, 17] } },
         { name: 'Writing Center',    col: 18, row: 42, width: 12, height:  8, kit: 'uwtBrick', finish: 'writing', windows: [21, 22],
+          door: 'red', card: {},                      // (its mark, a blade sign, an overhead prop)
           hours: { weekdays: [9, 21] } },
         { name: 'Stats & Soc Sci',   col:  5, row: 55, width: 12, height:  8, kit: 'uwtBrick', finish: 'stats', windows: [7, 11], window: 'sash',
+          door: 'blue', card: {},                     // (its mark, an awning, an overhead prop)
           hours: { weekdays: [7, 19] } },
-        { name: 'Library',           col: 18, row: 55, width: 13, height:  8, kit: 'library',
+        { name: 'Library',           col: 18, row: 55, width: 13, height:  8, kit: 'library', card: {},
           hours: { weekdays: [7, 24], weekends: [9, 22] } },
         { name: 'Faculty Offices',   col:  5, row: 66, width: 12, height: 11, kit: 'uwtBrick', finish: 'faculty', windows: [13, 15],
+          door: 'black', card: {}, mark: 'faculty',
           hours: { weekdays: [7, 19] } },
         { name: 'Campus Cafe',       col: 18, row: 66, width: 12, height: 11, kit: 'uwtBrick', finish: 'cafe', window: 'sash',
+          door: 'cafe', card: { shop: 'cafe-counter' },
           hours: { weekdays: [7, 20], weekends: [8, 18] } },
 
         // ── East Academic Wing ───────────────────────────────────────────
         { name: 'Bio Lab',           col: 39, row: 42, width: 13, height:  8, kit: 'uwtBrick', finish: 'bio',
+          door: 'green', card: {}, mark: 'bio',
           hours: { weekdays: [7, 19], weekends: [9, 17] } },
         { name: 'Ruin',              col: 53, row: 42, width: 12, height:  8, kit: 'uwtBrickRuin',
           ruin: { becomes: 'Health Sciences' } },
         { name: 'CS Lab',            col: 39, row: 55, width: 13, height:  8, kit: 'uwtBrick', finish: 'csLab', windows: [43, 48],
+          door: 'black', card: { post: 'cs-lab' }, frontWindow: 'glassFront',
           hours: { weekdays: [8, 23], weekends: [10, 18] } },
         { name: 'Registration',      col: 53, row: 55, width: 12, height:  8, kit: 'uwtBrick', finish: 'registrar',
+          door: 'blue', card: {}, mark: 'registrar',
           hours: { weekdays: [8, 17] } },
-        { name: 'Lecture Hall',      col: 39, row: 66, width: 18, height: 11, kit: 'lecture',
+        { name: 'Lecture Hall',      col: 39, row: 66, width: 18, height: 11, kit: 'lecture', card: {},
           hours: { weekdays: [8, 18] } },
 
         // ── Cascade Avenue ───────────────────────────────────────────────
         { name: 'Bookstore',         col:  4, row: 81, width: 12, height:  7, kit: 'uwtBrick', finish: 'bookstore', windows: [8, 10], window: 'sash',
+          door: 'green', card: { shop: 'bookstore-register' }, frontWindow: { storefront: [7, 11] },   // its storefront bay
           hours: { weekdays: [9, 17] } },
-        { name: 'Warehouse',         col: 17, row: 81, width: 12, height:  7, kit: 'uwtBrick', window: 'sash' },
-        { name: 'Sandwich Shop',     col: 41, row: 81, width: 12, height:  7, kit: 'shop',
+        { name: 'Warehouse',         col: 17, row: 81, width: 12, height:  7, kit: 'uwtBrick', window: 'sash',
+          mark: 'warehouse', frontWindow: { forLease: [19] } },        // the hotel's ghost sign; FOR LEASE in its first window
+        { name: 'Sandwich Shop',     col: 41, row: 81, width: 12, height:  7, kit: 'shop', card: { shop: 'sandwich-counter' },
           hours: { daily: [10, 16] } },                                 // Owen's counter sells within them
         { name: 'Ruin',              col: 54, row: 81, width: 14, height:  7, kit: 'uwtBrickRuin', window: 'storefront',
           ruin: { becomes: 'Teaching Center' } },
@@ -454,6 +466,14 @@ const CAMPUS = {
           x: 44 * 64 + 32, y: 56 * 64 + 32, color: '#81c784' },
         { id: 'computer-lab-3', name: 'Computer',          type: 'computer-lab', pool: 'cs-lab',
           x: 47 * 64 + 32, y: 56 * 64 + 32, color: '#81c784' },
+        // beside each (DEVPLAN 73d: params.ORDERS.SIDE), where whoever's on stands to help: the open
+        // cell east of the first two, west of the third (east of it is blocked)
+        ...[[42, 'computer-lab'], [45, 'computer-lab-2'], [46, 'computer-lab-3']].map(([c, id]) => ({ id: `${id}-side`, name: 'Computer',
+          type: 'computer-side', x: c * 64 + 32, y: 56 * 64 + 32, color: '#81c784' })),
+        // (73e) beside four of the crowd's desks, where whoever's on stands to help a hand up there:
+        // the open cell beside its chair (params.ASKERS.WAIT), clear of row 61's waiting cells
+        ...[[42, 59], [46, 59], [42, 61], [45, 61]].map(([c, r], i) => ({ id: `lab-desk-${i + 1}`, name: 'Desk',
+          type: 'lab-desk', x: c * 64 + 32, y: r * 64 + 32, color: '#81c784' })),
         { id: 'lab-bench',      name: 'Lab Bench',         type: 'lab-bench',
           x: 49 * 64 + 32, y: 57 * 64 + 32, color: '#e88c5a' },
 
@@ -466,7 +486,12 @@ const CAMPUS = {
           x: 24 * 64 + 32, y: 56 * 64 + 32, color: '#5c9ed6' },
 
         // ── Faculty Offices (Level 3, west wing) ─────────────────────────
+        // the student's side of Marriott's desk: the floor cell in front of his chair (design/job-shape.md
+        // §4.2; the cell east of it is the hand-in box's)
         { id: 'office-desk',    name: 'Office Desk',       type: 'office-desk',
+          x: 10 * 64 + 32, y: 68 * 64 + 32, color: '#ba68c8' },
+        // his side of it, at his chair (DEVPLAN item 88): where he sees whoever asks at it
+        { id: 'faculty-desk',   name: "Dr. Marriott's Desk", type: 'faculty-desk',
           x: 10 * 64 + 32, y: 67 * 64 + 32, color: '#ba68c8' },
 
         // ── Registration Office (Level 2, east wing) ─────────────────────
@@ -483,6 +508,9 @@ const CAMPUS = {
         // ── Lecture Hall (Level 3, east wing): the front row's six desks ─
         { id: 'classroom-board',  name: 'Whiteboard',      type: 'classroom-board',
           x: 47 * 64 + 32, y: 67 * 64 + 32, color: '#f5c842' },
+        // the lectern beside the board (its prop below): the proctor's desk (DEVPLAN item 88)
+        { id: 'lectern',          name: 'Lectern',         type: 'lectern',
+          x: 49 * 64 + 32, y: 68 * 64 + 32, color: '#f5c842' },
         { id: 'classroom-desk-1', name: 'Desk',            type: 'classroom-desk',
           x: 41 * 64 + 32, y: 70 * 64 + 32, color: '#a0c4ff' },
         { id: 'classroom-desk-2', name: 'Desk',            type: 'classroom-desk',
@@ -502,6 +530,21 @@ const CAMPUS = {
           x: 23 * 64 + 32, y: 69 * 64 + 32, color: '#f9a825' },
         { id: 'cafe-seating',   name: 'Café Table',        type: 'cafe-seating',
           x: 25 * 64 + 32, y: 74 * 64 + 32, color: '#f9a825' },
+        // (71b) the two-tops, each a station in the cell south of its table (CAFE_TOPS): read at, and
+        // where an order for here is brought
+        ...Object.entries(CAFE_TOPS).map(([n, [c, r]]) => ({ id: `cafe-table-${n}`, name: 'Café Table', type: 'cafe-seating',
+          x: c * 64 + 32, y: (r + 1) * 64 + 32, color: '#f9a825' })),
+        // (71c) the communal table's near bench, a station to each of its three seats (CAFE_COMMUNAL,
+        // cols 20-22), worked from the cell south of it, seated on the bench (its `stations`): where
+        // the professors' coffee is had (params.CAFE.COFFEE), and a coffee for here brought
+        ...CAFE_COMMUNAL.map((id, i) => ({ id, name: 'Communal Table', type: 'cafe-seating',
+          x: (20 + i) * 64 + 32, y: 75 * 64 + 32, color: '#f9a825' })),
+        // (91) the book club's seats (CLUB_SEATS): the far bench's two, worked from the cells north of
+        // it (cols 20 and 22), and the near bench's three, in the café's seats' cells (cols 20-22);
+        // each reached across the table
+        ...CLUB_SEATS.map(id => { const far = id.startsWith('club-far'), n = +id.slice(-1);
+            return { id, name: 'Book Club', type: 'club-seat', reach: params.TABLE_REACH,
+                     x: (far ? 18 + 2 * n : 19 + n) * 64 + 32, y: (far ? 73 : 75) * 64 + 32, color: '#f9a825' }; }),
         // the keeper's side, where Dani stands: her post (DEVPLAN item 65; params.POSTS), worked
         // while the café serves. Each keeper's side is a pool of one, a seat for its keeper
         { id: 'cafe-post',      name: 'Café Counter (staff)', type: 'staff-post', pool: 'cafe-post',
@@ -509,6 +552,13 @@ const CAMPUS = {
         // the bar side, beside Dani: where a barista's shift is worked (DEVPLAN item 62a)
         { id: 'cafe-bar',       name: 'Café Bar',          type: 'cafe-bar',
           x: 24 * 64 + 32, y: 67 * 64 + 32, color: '#f9a825' },
+        // the aide's desk (DEVPLAN item 88): the front row's desk at col 47, beside the door's lane,
+        // worked from (47, 61); the lab's keeper waits here on shift, and its chair is his, not the crowd's
+        { id: 'aide-desk',      name: "Aide's Desk",       type: 'aide-desk',
+          x: 47 * 64 + 32, y: 61 * 64 + 32, color: '#81c784' },
+        // in front of the bulletin board outside the CS Lab: the lab's hours (params.POSTS, `board`)
+        { id: 'cs-board',       name: 'CS Lab Bulletin Board', type: 'notice-board',
+          x: 47 * 64 + 32, y: 64 * 64 + 32, color: '#c8a165' },
         // in front of the bulletin board outside the entrance: read what's pinned up (the help-wanted notice)
         { id: 'cafe-board',     name: 'Café Bulletin Board', type: 'notice-board',
           x: 21 * 64 + 32, y: 78 * 64 + 32, color: '#c8a165' },
@@ -524,8 +574,30 @@ const CAMPUS = {
         // ── The Ballast — the bar's customer side and the booth ──────────
         { id: 'bar-counter',    name: 'Bar',               type: 'bar-counter',   // in front of the stools
           x: 28 * 64 + 32, y: 32 * 64 + 32, color: '#c0392b' },
-        { id: 'pub-table',      name: 'Booth',             type: 'pub-table',
-          x: 22 * 64 + 32, y: 33 * 64 + 32, color: '#c0392b' },
+        { id: 'pub-table',      name: 'Booth',             type: 'pub-table',       // south of its booth, as a two-top's
+          x: 21 * 64 + 32, y: 32 * 64 + 32, color: '#c0392b' },
+        // (90b) where Sam and Dmitri stand on a Sunday night, the bar's west end either side of the
+        // door's lane (their gigs: params.JOBS karaoke's CAST): say hello there, hear Sam out
+        { id: 'ballast-sam',    name: 'Sam',               type: 'ballast-regular',
+          x: 26 * 64 + 32, y: 32 * 64 + 32, color: '#c0392b' },
+        { id: 'ballast-dmitri', name: 'Dmitri',            type: 'ballast-regular',
+          x: 24 * 64 + 32, y: 32 * 64 + 32, color: '#c0392b' },
+        // (90a) Finn's side of the bar, where he stands: he calls you up to sing from it (params.JOBS
+        // karaoke's SMALL); a keeper's side, a pool of one. And the mic, on the stage at its stand
+        // cell (game.stands), where you sing: you're drawn on the stage (STATION_POSES' perform)
+        { id: 'ballast-post',   name: 'Bar (staff)',       type: 'staff-post', pool: 'ballast-post',
+          x: 28 * 64 + 32, y: 30 * 64 + 32, color: '#c0392b' },
+        { id: 'karaoke-mic',    name: 'Mic',               type: 'karaoke-mic',
+          x: 27 * 64 + 32, y: 33 * 64 + 32, color: '#c0392b' },
+        // (90c) before the stage, where you stand for Finn's last song on a Friday (params.JOBS
+        // friday's SMALL, "up front"): in Finn's own row, a cell west of the stage, between Dmitri and
+        // Sam a row in front of them, so his tag and bubble stack over you, never across you (the
+        // designer, 1-1: north of the mic you stood behind him, your head under his tag)
+        { id: 'ballast-front',  name: 'Stage',             type: 'stage-front',
+          x: 25 * 64 + 32, y: 33 * 64 + 32, color: '#c0392b' },
+        // (90c) the bus shelter on the Esplanade, in front of it: Seattle's bus (params.JOBS seattle)
+        { id: 'seattle-bus',    name: 'Bus Shelter',       type: 'bus-stop',
+          x: 30 * 64 + 32, y: 96 * 64 + 32, color: '#5dade2' },
 
         // ── Sandwich Shop — the counter's customer side ──────────────────
         { id: 'sandwich-counter', name: 'Sandwich Counter', type: 'sandwich-counter',
@@ -535,18 +607,22 @@ const CAMPUS = {
 
         // ── The CS 101 pilot (DEVPLAN item 66) ───────────────────────────
         // the print tray at the CS Lab's printer in its front corner, worked from beside it
-        // (PILOT.PRINT_ROOM), the hand-in box beside Marriott's desk, and in the Library the card
-        // catalogue, a shelf for each chapter's book (in the aisle in front of it: PILOT.KINDS'
+        // (params.PRINTER.ROOM), the hand-in box beside Marriott's desk, and in the Library the card
+        // catalogue, a shelf for each chapter's book (in the aisle in front of it: CS 101's KINDS'
         // order, the row-57 pair then the row-59 pair), a seat at each reading table and at a
         // carrel, and the book return by the front door
         { id: 'print-tray',      name: 'Print Tray',       type: 'print-tray',
           x: 49 * 64 + 32, y: 61 * 64 + 32, color: '#90a4ae' },
+        // the printer's side panel (DEVPLAN item 73: params.PRINTER.PANEL), where a jam's cleared: at
+        // the printer's north-west corner, in reach from the tray's cell and the one north of it
+        { id: 'printer-panel',   name: 'Printer',          type: 'printer',
+          x: 50 * 64,      y: 61 * 64,      color: '#90a4ae' },
         { id: 'hand-in-box',     name: 'Hand-in Box',      type: 'hand-in-box',
           x: 11 * 64 + 32, y: 67 * 64 + 32, color: '#a78bfa' },
         { id: 'card-catalogue',  name: 'Card Catalogue',   type: 'card-catalogue',   // north of it, by the front door
           x: 23 * 64 + 32, y: 60 * 64 + 32, color: '#5c9ed6' },
         ...[[25, 58], [28, 58], [25, 60], [28, 60]].map(([c, r], i) => ({ id: `library-stacks-${i + 1}`,
-          name: `Shelf: ${params.PILOT.KINDS[i]}`, type: `library-stacks-${i + 1}`, x: c * 64 + 32, y: r * 64 + 32, color: '#5c9ed6' })),
+          name: shelfLabel(i), type: `library-stacks-${i + 1}`, x: c * 64 + 32, y: r * 64 + 32, color: '#5c9ed6' })),
         { id: 'reading-table',   name: 'Reading Table',    type: 'reading-table',
           x: 20 * 64 + 32, y: 60 * 64 + 32, color: '#5c9ed6' },
         { id: 'reading-table-2', name: 'Reading Table',    type: 'reading-table',
@@ -555,6 +631,24 @@ const CAMPUS = {
           x: 25 * 64 + 32, y: 56 * 64 + 32, color: '#5c9ed6' },
         { id: 'book-return',     name: 'Book Return',      type: 'book-return',
           x: 25 * 64 + 32, y: 63 * 64 + 32, color: '#5c9ed6' },
+        // the reserves shelf (design/other-courses.md §3, §5), where each other course's one book
+        // sits: the front row's middle stack, between the chapters' 3 and 4, by the circulation desk
+        // (a library keeps its reserves at the desk), worked from the aisle in front of it
+        { id: 'library-reserves', name: 'Reserves',        type: 'library-reserves',
+          x: 27 * 64 + 32, y: 60 * 64 + 32, color: '#5c9ed6' },
+
+        // ── Stats 101 (design/other-courses.md §2, §5): Stats & Soc Sci ──
+        // Nair's seminar table has two sides, as Marriott's desk has (job-shape §4.2): hers at her
+        // chair, the table's west front chair (12, 59), where she sits for office hours; the
+        // student's the table's other front chair (14, 59), beside her with the work between them
+        // (the lead, 12-29), a station's chair so nobody else sits in it. Her tray is hung on the
+        // back wall, worked from the cell under it, (12, 57)
+        { id: 'stats-office-desk',  name: 'Seminar Table',  type: 'stats-office-desk',
+          x: 14 * 64 + 32, y: 59 * 64 + 32, color: '#ba68c8' },
+        { id: 'stats-faculty-desk', name: "Dr. Nair's Table", type: 'stats-faculty-desk',
+          x: 12 * 64 + 32, y: 59 * 64 + 32, color: '#ba68c8' },
+        { id: 'stats-hand-in-box',  name: 'Hand-in Box',    type: 'stats-hand-in-box',
+          x: 12 * 64 + 32, y: 56 * 64 + 32, color: '#a78bfa' },
 
         // ── Bookstore (Cascade Avenue) ───────────────────────────────────
         { id: 'bookstore-register', name: 'Bookstore Register',
@@ -593,11 +687,12 @@ const CAMPUS = {
         { type: 'terminal',          station: 'library-terminal' },
         // A chair in each desk station: whoever works there sits in it (AnimationSystem)
         { type: 'officeChair',       station: 'library-terminal', variant: 2 },   // the library's green
-        { type: 'officeChair',       station: 'office-desk', variant: 5 },   // Marriott's black mesh
+        { type: 'officeChair',       station: 'faculty-desk', variant: 5 },  // Marriott's black mesh
         ...CS_COMPUTERS.map(station => ({ ...CS_CHAIR, station })),
         { type: 'csBench',           station: 'lab-bench' },
         { type: 'labBench',          station: 'bio-lab-bench', variant: 1 },
-        { type: 'officeDesk',        station: 'office-desk', variant: 2 },   // Marriott's top: squared stacks, a second CRT
+        // Marriott's top: squared stacks, a second CRT; behind his chair, the students' office desk's
+        { type: 'officeDesk',        x: 10 * 64 + 32, y: 67 * 64, station: 'office-desk', variant: 2 },
         { type: 'registrationDesk',  station: 'registration-terminal' },
         { type: 'bed',               station: 'bed', variant: 1 },
         { type: 'dormDesk',          station: 'dorm-desk' },
@@ -615,8 +710,8 @@ const CAMPUS = {
 
         // Café, shop and bookstore dressing
         // (their drawings mixed by hash; the two-top north of the communal table's bench is gone)
-        ...[[23, 73], [20, 70], [23, 70], [26, 70], [26, 68], [20, 68]].map(([c, r]) =>
-            ({ type: 'cafeTable', x: c * 64 + 32, y: (r + 1) * 64 })),
+        ...Object.entries(CAFE_TOPS).map(([n, [c, r]]) =>
+            ({ type: 'cafeTable', x: c * 64 + 32, y: (r + 1) * 64, station: `cafe-table-${n}` })),
         { type: 'menuBoard', x: 48 * 64 + 32, y: 89 * 64 },       // the Sandwich Shop's A-frame on Cascade Avenue, by its door
 
         // Grand Staircase: a banner lamp each side of every flight's foot, so the university's
@@ -648,8 +743,11 @@ const CAMPUS = {
         // with Finn behind it at (28, 30), the booths west of the booth station, the jukebox on the
         // east wall; the sign and the bell hang on the back wall, based just in front of it
         { type: 'barCounter', x: 28 * 64,      y: 31 * 64 + 16 },
-        { type: 'pubBooth',   x: 21 * 64,      y: 34 * 64 },
-        { type: 'pubBooth',   x: 21 * 64,      y: 32 * 64 },
+        // (90a) the booths a cell apart, a bench each side of the table: the north one the booth
+        // station's table (its seats the station's, left to whoever's on there: Jordan and you on a
+        // Sunday night), the south one anybody's
+        { type: 'pubBooth',   x: 21 * 64 + 32, y: 34 * 64 },
+        { type: 'pubBooth',   station: 'pub-table', stations: ['pub-table', 'pub-table'] },
         { type: 'jukebox',    x: 29 * 64 + 32, y: 33 * 64 },
         { type: 'neonSign',   x: 21 * 64 + 48, y: 30 * 64 + 2 },
         { type: 'shipsBell',  x: 24 * 64 + 32, y: 30 * 64 + 2 },  // by the door
@@ -665,11 +763,12 @@ const CAMPUS = {
         { type: 'libraryTable',  x: 22 * 64,      y: 59 * 64 + 56, station: 'reading-table-2' },
         { type: 'craneGantry',   x: 21 * 64,      y: 59 * 64 + 54 },
         { type: 'cardCatalogue', x: 23 * 64 + 32, y: 62 * 64 - 8, station: 'card-catalogue' },
-        // the stacks: the four at the ends are the chapters' shelves (their stations in front);
-        // the six each a drawing of their own's books, so no two side by side match
+        // the stacks: the four at the ends are the chapters' shelves (their stations in front), the
+        // front row's middle one the reserves; the six each a drawing of their own's books, so no two
+        // side by side match
         ...[57, 59].flatMap((r, j) => [
             { type: 'stacksShelf', x: 26 * 64,      y: r * 64 + 40, station: `library-stacks-${2 * j + 1}`, variant: [1, 2][j] },
-            { type: 'stacksShelf', x: 27 * 64 + 32, y: r * 64 + 40, variant: [2, 3][j] },
+            { type: 'stacksShelf', x: 27 * 64 + 32, y: r * 64 + 40, variant: [2, 3][j], ...(j === 1 ? { station: 'library-reserves' } : {}) },
             { type: 'stacksShelf', x: 29 * 64,      y: r * 64 + 40, station: `library-stacks-${2 * j + 2}`, variant: [3, 1][j] },
         ]),
 
@@ -769,8 +868,11 @@ const CAMPUS = {
         { type: 'cardSorter',      x:  8 * 64 + 52, y: 56 * 64 },   // the old shelf's place, 20 px east, clear of the binders
         { type: 'wallClock',       x:  9 * 64 + 32, y: 56 * 64 + 2 },
         { type: 'typewriterTable', x: 11 * 64 + 32, y: 56 * 64 },
-        { type: 'whiteboard',      x: 13 * 64 + 32, y: 56 * 64 },
+        { type: 'whiteboard',      x: 14 * 64,      y: 56 * 64 },   // over the seminar table's middle, clear of Nair's tray
         { type: 'filingCabinet',   x: 15 * 64 + 32, y: 56 * 64, variant: 3 },   // olive
+        // Nair's tray (Stats 101), the Faculty Offices' hand-in box hung as Marriott's is, between the
+        // typewriter and the whiteboard, over its station
+        { type: 'statsHandInBox',  x: 12 * 64 + 32, y: 56 * 64 + 2, station: 'stats-hand-in-box' },
 
         // Library: a carrel and the microfiche reader on the back wall (no chairs: the stacks stand
         // right in front of them), the circulation desk by the front door, the newspaper sticks in
@@ -794,7 +896,10 @@ const CAMPUS = {
         { type: 'csWhiteboard',    x: 46 * 64,      y: 56 * 64 },
         { type: 'csBanner',        x: 46 * 64,      y: 56 * 64 + 8 },
         ...withSeats(CS_CHAIR, [59, 61].flatMap((y, j) => [40, 41, 43, 44, 47, 48].map((c, i) =>
-            ({ type: 'csStation', x: c * 64 + 32, y: y * 64, variant: [[6, 1, 3, 11, 5, 7], [8, 4, 2, 9, 3, 6]][j][i] })))),
+            ({ type: 'csStation', x: c * 64 + 32, y: y * 64, variant: [[6, 1, 3, 11, 5, 7], [8, 4, 2, 9, 3, 6]][j][i] })))
+            .filter(p => !(p.x === 47 * 64 + 32 && p.y >= 61 * 64))),     // the front row's at col 47 is the aide's desk
+        { type: 'csStation', x: 47 * 64 + 32, y: 61 * 64, variant: 3, station: 'aide-desk' },
+        { ...CS_CHAIR, x: 47 * 64 + 32, y: 61 * 64 + CHAIR_DROP, station: 'aide-desk' },
         { type: 'csCableRuns',     x: 2560 + 344,   y: 3778 },
         { type: 'minicomputer',    x: 40 * 64 + 27, y: 58 * 64 },
         { type: 'beanbag',         x: 43 * 64 + 32, y: 57 * 64 - 8 },
@@ -841,7 +946,7 @@ const CAMPUS = {
         { type: 'menuBoard',       x: 21 * 64 + 32, y: 67 * 64 },
         { type: 'pastryCase',      x: 25 * 64 + 16, y: 67 * 64 },
         { type: 'cafeParol',       x: 23 * 64 + 32, y: 67 * 64 + 2 },
-        { type: 'cafeCommunalTable', x: 21 * 64 + 32, y: 75 * 64 - 6 },
+        { type: 'cafeCommunalTable', x: 21 * 64 + 32, y: 75 * 64 - 6, stations: [...CAFE_COMMUNAL, ...CLUB_FAR] },   // its benches' seats, west to east, near then far (71c, 91)
         { type: 'cafeBookSwap',    x: 19 * 64 + 22, y: 73 * 64 - 8 },
         { type: 'cafeRug',         x: 29 * 64 - 68, y: 74 * 64 - 74 },
         { type: 'armchair',        x: 28 * 64,      y: 73 * 64, variant: 4 },   // brown leather
@@ -925,10 +1030,11 @@ const CAMPUS = {
         // table for work by hand, its footprint in row 59 (cols 7-8), two seminar chairs either side
         // of it, on the room's rug centred on them; the Galton board at (11, 57); the map chest
         // against the west wall in the SW corner, the ficus in the SE corner
+        // (Stats 101: the two front chairs are her table's two sides' props, so its pointer finds them)
         { type: 'seminarTableW',   x: 13 * 64,      y: 60 * 64 - 64 },
         { type: 'seminarTableE',   x: 15 * 64,      y: 60 * 64 - 64 },
-        { type: 'tutoringChairL',  x: 13 * 64 - 31, y: 60 * 64 - 8, variant: 2 },   // Nair's
-        { type: 'tutoringChairL',  x: 15 * 64 - 31, y: 60 * 64 - 8, variant: 2 },
+        { type: 'tutoringChairL',  x: 13 * 64 - 31, y: 60 * 64 - 8, variant: 2, station: 'stats-faculty-desk' },   // Nair's
+        { type: 'tutoringChairL',  x: 15 * 64 - 31, y: 60 * 64 - 8, variant: 2, station: 'stats-office-desk' },    // the student's
         { type: 'statsRug',        x: 8 * 64,       y: 57 * 64 + 48 },
         { type: 'readingTable',    x: 8 * 64,       y: 60 * 64 - 8 },
         ...[58, 60].flatMap(r => [7, 8].map(c => ({ type: 'seminarChair', x: c * 64 + 32, y: (r + 1) * 64 - 16, variant: 2 }))),
@@ -937,7 +1043,7 @@ const CAMPUS = {
         { type: 'ficus',           x: 15 * 64 + 32, y: 62 * 64 - 8 },
 
         // CS Lab: the print station in the front corner, its tray worked from the cell west of it
-        // (PILOT.PRINT_ROOM; its footprint just col 50, so that cell stays open), the server rack
+        // (params.PRINTER.ROOM; its footprint just col 50, so that cell stays open), the server rack
         // on the east wall
         { type: 'printStation',    x: 50 * 64 + 32, y: 62 * 64 - 8, station: 'print-tray' },
         { type: 'serverRack',      x: 50 * 64 + 32, y: 60 * 64 - 4 },
@@ -1381,9 +1487,12 @@ CAMPUS.props.push(
     { type: 'bladeBookstore', x: 10 * 64 + 40, y: 88 * 64 + 22 },     // over the sidewalk, south of the sill
     { type: 'bladeSandwich',  x: 47 * 64 + 40, y: 88 * 64 + 22 },
     { type: 'bladeCafe',      x: 24 * 64 + 40, y: 77 * 64 + 22 },
+    { type: 'bladeWriting',   x: 24 * 64 + 40, y: 50 * 64 + 22 },        // the Writing Center's mark, on the café's bracket
     { type: 'bladeBallast',   x: 24 * 64 + 32, y: 27 * 64 - 2 },        // on its post at Spruce's south edge
     { type: 'awningBookstore', x: 9 * 64 + 32, y: 88 * 64 + 24 },
     { type: 'awningSandwich',  x: 46 * 64 + 32, y: 88 * 64 + 28 },
+    { type: 'awningStats',     x: 10 * 64 + 32, y: 63 * 64 + 24 },      // Stats & Soc Sci's mark, over its door
+    onNorth('planter', 44, 50),                                        // the Bio Lab's, by its door, under the ivy
     // A4 lamp posts: along the Esplanade's railing every six cols (clear of the gangways and the
     // quay), and at the gaps between buildings on Terminal Street and Exchange Street
     ...ESPLANADE_LAMPS.map(c => ({ type: 'lampPost', x: c * 64 + 32, y: 97 * 64 - 6 })),
@@ -1484,8 +1593,10 @@ CAMPUS.props.push(...brambles,
     { type: 'railSign',     x: 5 * 64 + 16,  y: 64 * 64 - 4 },
     { type: 'railSign',     x: 66 * 64 - 16, y: 64 * 64 - 4 },
     { type: 'railSign',     x: 30 * 64 + 40, y: 64 * 64 - 4 },
-    // B13 the ruins and the old hotel: posters and tags on their front bands, cones and a sawhorse
-    ...[[56, 50], [60, 50], [58, 88], [63, 88], [21, 88], [25, 88]].map(([c, r], i) =>
+    // B13 the ruins and the old hotel: posters and tags at eye height on their fronts' piers
+    // (design/buildings-outside.md §1: the warehouse's at 20 and 22, its east bay the ghost sign's),
+    // cones and a sawhorse
+    ...[[56, 50], [60, 50], [59, 88], [63, 88], [20, 88], [22, 88]].map(([c, r], i) =>
         ({ type: i % 2 ? 'wallTags' : 'wheatpastePosters', x: c * 64 + 32, y: r * 64 + 1 })),
     { type: 'trafficCone', x: 55 * 64 + 20, y: 88 * 64 + 24 },
     { type: 'trafficCone', x: 55 * 64 + 52, y: 88 * 64 + 24 },

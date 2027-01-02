@@ -247,12 +247,13 @@ function layoutTiles(level) {
 
     // Buildings: kit floor inside, along the front ring row (which shows above the front sill) and
     // in doorways (kitFloorTile picks each cell's variant and mirroring); the rest of the ring
-    // keeps the outdoor ground
+    // keeps the outdoor ground. A back doorway keeps it too, as `ground`, with its `building`: it
+    // shows while the building's shut (RenderSystem.drawTilemap), so its floor never shows behind it
     for (const b of level.buildings) {
         for (let r = b.row; r < b.row + b.height; r++)
             for (let c = b.col; c < b.col + b.width; c++) {
                 if (!inRoom(b, c, r) && tiles[r][c] !== params.TILES.DOOR) continue;
-                layout[r][c] = kitFloorTile(b, c, r);
+                layout[r][c] = r === b.row ? { ...kitFloorTile(b, c, r), ground: layout[r][c], building: b } : kitFloorTile(b, c, r);
                 surfaces[r][c] = b.finish ? 'floor' : null;
             }
     }

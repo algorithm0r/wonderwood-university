@@ -66,7 +66,10 @@
 <footer id="counts"></footer>
 
 <!-- The game's scripts, read-only, in the game's order (index.html), all but main.js -->
+<!-- Every script of index.html, in its order, but main.js and creator.js, which start the game -->
 <script src="util.js"></script>
+<script src="courses/cs-101.js"></script>
+<script src="courses/stats-101.js"></script>
 <script src="timer.js"></script>
 <script src="assetmanager.js"></script>
 <script src="components/position.js"></script>
@@ -82,21 +85,44 @@
 <script src="components/npc.js"></script>
 <script src="components/npcstate.js"></script>
 <script src="components/runs.js"></script>
+<script src="components/settings.js"></script>
 <script src="components/outfit.js"></script>
 <script src="components/quarter.js"></script>
 <script src="components/critter.js"></script>
 <script src="systems/pathfinding.js"></script>
 <script src="systems/clock.js"></script>
 <script src="systems/season.js"></script>
+<script src="systems/courses.js"></script>
+<script src="systems/pilot.js"></script>
+<script src="systems/playerinput.js"></script>
+<script src="systems/npc.js"></script>
+<script src="systems/taskinteraction.js"></script>
+<script src="systems/job.js"></script>
+<script src="systems/studygroup.js"></script>
+<script src="systems/posts.js"></script>
+<script src="systems/npcdialogue.js"></script>
+<script src="systems/registration.js"></script>
+<script src="systems/shop.js"></script>
+<script src="systems/calendar.js"></script>
 <script src="systems/movement.js"></script>
+<script src="systems/crowd.js"></script>
 <script src="systems/critters.js"></script>
 <script src="systems/camera.js"></script>
 <script src="systems/animation.js"></script>
+<script src="systems/smallscene.js"></script>
+<script src="systems/gesture.js"></script>
 <script src="systems/lighting.js"></script>
 <script src="systems/rain.js"></script>
 <script src="systems/wisps.js"></script>
 <script src="systems/contact.js"></script>
 <script src="systems/render.js"></script>
+<script src="systems/projectui.js"></script>
+<script src="systems/ui.js"></script>
+<script src="systems/sleep.js"></script>
+<script src="systems/scene.js"></script>
+<script src="systems/music.js"></script>
+<script src="systems/save.js"></script>
+<script src="systems/devpanel.js"></script>
 <script src="maps/campus.js"></script>
 <script src="maps/wear_counts.js"></script>
 <script src="maps/tilesets.js"></script>
@@ -106,7 +132,23 @@
 <script src="entities/wardrobe.js"></script>
 <script src="entities/props.js"></script>
 <script src="entities/student.js"></script>
+<script src="entities/courses.js"></script>
+<script src="entities/pilot.js"></script>
+<script src="entities/job.js"></script>
+<script src="entities/studygroup.js"></script>
+<script src="entities/posts.js"></script>
+<script src="entities/orders.js"></script>
+<script src="entities/faults.js"></script>
+<script src="entities/askers.js"></script>
+<script src="entities/labuse.js"></script>
+<script src="entities/cafe.js"></script>
+<script src="entities/nights.js"></script>
+<script src="entities/prep.js"></script>
+<script src="entities/marking.js"></script>
 <script src="core/worldstate.js"></script>
+<script src="core/nettask.js"></script>
+<script src="core/taskrun.js"></script>
+<script src="core/container.js"></script>
 <script src="core/station.js"></script>
 <script src="setup.js"></script>
 <script src="gameengine.js"></script>
@@ -390,7 +432,11 @@ ASSET_MANAGER.downloadAll(() => {
         animation.update(dt, game);
         drawView(views.stairs, dt);
         drawView(views.customs, 0);
+        // Only the building the player is in opens (RenderSystem.shutOutsides), so the Ballast is drawn
+        // as Finn sees it, and the rest as Marriott does
+        game.player = finn;
         drawView(views.ballast, 0);
+        game.player = marriott;
         if (looksDue) { looksDue = false; drawLooks(); }
         for (const card of cards) drawCard(card, now);
         const text = hourLabel();

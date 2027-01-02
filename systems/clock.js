@@ -20,7 +20,13 @@ class ClockSystem {
     update(deltaTime, game) {
         this.newDay = false;
         game.clock = this;
+        this.tick(deltaTime, game);
+        // the world's `now` follows the clock, first in the frame, for everything after: the clock
+        // owns time, the world stamps by it (clockMinute)
+        if (game.world) game.world.now = clockMinute(this);
+    }
 
+    tick(deltaTime, game) {
         if (game.paused) return;
 
         this.accumulator += deltaTime * MINUTES_PER_SECOND;
@@ -30,7 +36,8 @@ class ClockSystem {
             this.gameMinute++;
 
             if (this.gameMinute >= DAY_LENGTH_MINUTES) {
-                // Safety auto-advance (2am fallback if player never sleeps)
+                // Up past 2 AM: the next day, at 6 (GDD §2), and a word why (the lead, 12-31)
+                if (game.notifications) notify(game, "You stayed up past 2. It's 6 AM.");
                 this.gameMinute = 0;
                 this.day++;
                 this.newDay = true;

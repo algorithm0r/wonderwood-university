@@ -6,6 +6,24 @@
 // - events: permanent once true, for an agent, with the time they came true.
 // States don't test the clock; `now` (game minutes) only stamps what happens. Every number is
 // whole. Agents are named by id; an agent's own numbers (its skills' XP) live on the agent.
+// The world's items by kind, and its events by what they start with, each kept with the list it was
+// read from (never saved, and read again when that list changes: items only ever join the end of
+// theirs or leave a new one, events only ever join), so a lookup needn't walk a whole quarter's
+// items or events again
+const ITEMS_BY_KIND = new WeakMap(), EVENTS_FOUND = new WeakMap();
+function itemsOfKind(items, kind) {
+    let m = ITEMS_BY_KIND.get(items);
+    if (!m || m.n > items.length) ITEMS_BY_KIND.set(items, m = { n: 0, by: new Map() });
+    for (; m.n < items.length; m.n++) { const i = items[m.n], l = m.by.get(i.kind); if (l) l.push(i); else m.by.set(i.kind, [i]); }
+    return m.by.get(kind) || [];
+}
+function eventsFound(events, what, find) {
+    let m = EVENTS_FOUND.get(events);
+    if (!m || m.n !== events.size) EVENTS_FOUND.set(events, m = { n: events.size, found: new Map() });
+    if (!m.found.has(what)) m.found.set(what, find());
+    return m.found.get(what);
+}
+
 class WorldState {
     constructor() {
         this.items  = [];          // { id, kind, holder, quality, min, target, maker, since }
@@ -39,13 +57,18 @@ class WorldState {
 
     // The items of `kind` an agent holds, best first
     held(agent, kind) {
-        return this.items.filter(i => i.kind === kind && i.holder === agent)
-                         .sort((a, b) => b.quality - a.quality);
+        return itemsOfKind(this.items, kind).filter(i => i.holder === agent)
+                                            .sort((a, b) => b.quality - a.quality);
     }
 
-    // `from`'s favor toward `to` (0 if they've no history), and moving it
+    // `from`'s favor toward `to` (0 if they've no history), and moving it, within ±FAVOR_BOUND
+    // (params.CORE: the ceiling, design/friendship.md §1): the change made, which a toast shows
     favorOf(from, to) { return this.favor.get(`${from}>${to}`) || 0; }
-    shiftFavor(from, to, by) { this.favor.set(`${from}>${to}`, this.favorOf(from, to) + whole(by, 'favor change')); }
+    shiftFavor(from, to, by) {
+        const B = params.CORE.FAVOR_BOUND, was = this.favorOf(from, to), now = Math.max(-B, Math.min(B, was + whole(by, 'favor change')));
+        this.favor.set(`${from}>${to}`, now);
+        return now - was;
+    }
 
     // An event comes true for an agent, now; it stays true (a second time changes nothing)
     happen(agent, key) {
@@ -60,7 +83,7 @@ class WorldState {
     // the key, when]]
     eventsOf(agent, prefix) {
         const head = `${agent}|${prefix}`;
-        return [...this.events].filter(([k]) => k.startsWith(head)).map(([k, at]) => [k.slice(head.length), at]);
+        return eventsFound(this.events, head, () => [...this.events].filter(([k]) => k.startsWith(head)).map(([k, at]) => [k.slice(head.length), at])).map(e => [...e]);
     }
 
     // Whether a state test holds for `agent` (with `xp`, its skills' XP): { item: kind } (it holds

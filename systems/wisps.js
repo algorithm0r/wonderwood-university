@@ -5,7 +5,7 @@
 // - Steam: on a winter morning (before params.WISPS.STEAM.until), a thin wisp off each manhole and
 //   storm drain in view, a few pale pixels rising and fading.
 // - Smoke: on fall and winter evenings (from params.WISPS.SMOKE.from hours before sunset), from a
-//   point on each Larch Hill house's back wall top, while the house is lit, which is while someone
+//   point on each Larch Hill house's chimney (chimneyOf, at its roof's back edge), while the house is lit, which is while someone
 //   who lives there is home (Lighting); a grey plume leaning east and widening as it rises.
 // Each puff is a soft disc (a core over a fainter rim), overlapping its neighbours, with its own
 // sideways wander each time round, so a source reads as a body of steam or smoke, not a line.
@@ -61,12 +61,7 @@ class Wisps {
     }
 }
 
-// Each house's chimney point: on its back wall's top, at a column picked by cellHash, so the six
-// don't line up
+// Each house's chimney point (chimneyOf)
 function chimneys(level) {
-    const ts = level.tileSize, s = params.ART_SCALE;
-    return level.buildings.filter(b => b.name === 'House').map(b => {
-        const hash = cellHash(b.col, b.row);
-        return { building: b, hash, x: (b.col + 2 + hash % (b.width - 4)) * ts + ts / 2, y: (b.row + 1) * ts - KIT_FACE.N.h * s + 2 * s };
-    });
+    return level.buildings.filter(b => b.name === 'House').map(b => ({ building: b, ...chimneyOf(b) }));
 }

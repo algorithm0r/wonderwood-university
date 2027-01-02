@@ -28,6 +28,8 @@ class SeasonSystem {
             game.tileSheets[set] = ASSET_MANAGER.getAsset(seasonalImage(def, look));
         for (const prop of game.props)
             prop.sprite.image = ASSET_MANAGER.getAsset(seasonalImage(propArt(prop.propType, prop.variant), look));
+        for (const top of game.tops)
+            top.sprite.image = ASSET_MANAGER.getAsset(seasonalImage(propArt(top.topOf.propType, top.topOf.variant, true), look));
         for (const piece of game.pieces)
             piece.sprite.image = ASSET_MANAGER.getAsset(seasonalImage(piece.sheet, look));
         const level  = game.currentLevel;

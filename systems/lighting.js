@@ -15,7 +15,9 @@
 // a show (a gig whose `lights` are 'down': the band) with the house lights down (GIG_ROOM) and a
 // SPOT on the stage it's played from, anything else (a lecture) as a lit room.
 // A prop type that's `lit` is lit `when` it's dark (the lamps are on), while the room it stands in
-// is lit ('room'), or while a building is (its name). Then its masks are drawn right after it,
+// is lit ('room'), or while a building is (its name). One that's `powered` (the CS Lab's computers)
+// is off while a post that opens its room is closed (roomPost, postOpen: the lab while Sam's not
+// on): drawn in its `off` state, unlit. Then its masks are drawn right after it,
 // untinted, so whatever stands in front still covers them; it throws its `light`'s pool (from its
 // ground point, or `at`, art px in its frame); and after the sorted pass a halo is added at each of
 // its `halos` (art px in its frame; a part's in the whole image, drawn by the part that holds it).
@@ -26,7 +28,7 @@
 // halos swell HALO_GAIN in the mist.
 // Tinted copies are kept per image, by the light rounded to TINT_STEP. At most TINT_BUDGET new
 // copies are made a frame; past it an image draws its last copy, so a moving light (dusk) never
-// stalls a frame. In full daylight, with no gig on, nothing is drawn and every image draws as
+// stalls a frame. The first frame after a skip, or one the clock jumped to (TINT_JUMP: a load), makes them all. In full daylight, with no gig on, nothing is drawn and every image draws as
 // itself.
 
 const NO_MASKS = [];
@@ -49,7 +51,13 @@ class Lighting {
         this.wet     = game.weather === 'snow' ? 1 : Math.max(L.WET_GAIN[game.season] || 1, rain ? params.RAIN.WET_GAIN : 1);
         this.rainy   = rain;
         this.haloGain = rain ? params.RAIN.HALO_GAIN : 1;
-        this.budget  = L.TINT_BUDGET;
+        // (a jump: the first frame, the first after a skip (a sleep, Seattle's bus), or the clock moved on
+        // more than TINT_JUMP since the last frame (a game loaded): every copy now, not a stale light for
+        // a frame or two; the lead, 1-1, the Customs House after Seattle. While a skip runs, the budget)
+        const now = game.world ? game.world.now : 0, skipping = !!game.skip;
+        const jumped = !skipping && (this.seenAt === undefined || this.skipping || Math.abs(now - this.seenAt) > L.TINT_JUMP);
+        this.seenAt  = now; this.skipping = skipping;
+        this.budget  = jumped ? Infinity : L.TINT_BUDGET;
         this.rooms   = game.rooms;
         this.room    = this.ambient.map((v, c) => Math.max(v, L.ROOM[c]));
         this.lampsOn = !!game.dark;
@@ -74,7 +82,16 @@ class Lighting {
                 const stand = game.stands.get(`${gig.at.x / ts},${gig.at.y / ts}`);
                 if (stand) this.pools.push({ x: stand.x, y: stand.y, light: L.SPOT, outdoors: false });
             }
-            for (const s of this.sources) if (this.isLit(s)) {
+            for (const s of this.sources) {
+                if (s.powered && game.posts) {
+                    if (s.post === undefined) s.post = s.room ? roomPost(game, s.room.name) : null;
+                    // a broken computer (a fault on its station) is off too, the OUT OF ORDER sheet on it
+                    const broken = !!s.prop.station && !!faultOn(game.world, s.prop.station);
+                    s.off = broken || !!s.post && !postOpen(game, s.post);
+                    setPropState(game, s.prop, s.off ? 'off' : null);
+                    if ((PROP_TYPES[s.prop.propType].overlays || {}).outOfOrder) setPropOverlay(s.prop, broken ? 'outOfOrder' : null);
+                }
+                if (s.off || !this.isLit(s)) continue;
                 this.shining.add(s);
                 if (s.light && s.light.radius) this.pools.push({ x: s.at.x, y: s.at.y, light: s.light, outdoors: !s.room });
             }
@@ -98,8 +115,8 @@ class Lighting {
     // with its top-left at the camera, in world px (a view with no area, a hidden window, has
     // nothing to shade, and a canvas of no area can't be drawn). A lit room's floor takes its room
     // light, its doors' spill lightens the ground outside (each channel takes the brighter), and
-    // the pools add
-    shadeGround(ctx, cam, W, viewH) {
+    // the pools add, a pool indoors as much as its building is open to view (`seen`: seenAt)
+    shadeGround(ctx, cam, W, viewH, seen = () => 1) {
         if (!this.on || W <= 0 || viewH <= 0) return;
         const map = this.map, ts = 64;
         if (map.width !== W || map.height !== viewH) { map.width = W; map.height = viewH; }
@@ -118,7 +135,7 @@ class Lighting {
         m.globalCompositeOperation = 'lighten';
         for (const s of this.spills) if (this.lit.has(s.building)) drawSpill(m, s);
         m.globalCompositeOperation = 'lighter';
-        for (const p of this.pools) drawPool(m, p, p.outdoors ? this.wet : 1);
+        for (const p of this.pools) drawPool(m, p, p.outdoors ? this.wet : seen(p));
         m.restore();
         ctx.globalCompositeOperation = 'multiply';
         ctx.drawImage(map, cam.x, cam.y);
@@ -179,13 +196,16 @@ class Lighting {
         return this.shines(entity) ? this.sourceOf.get(entity).masks : NO_MASKS;
     }
 
-    // A halo at each halo point of everything lit, added over whatever stands in front
-    drawHalos(ctx) {
+    // A halo at each halo point of everything lit, added over whatever stands in front, as much as
+    // it's seen where it stands (`seen`, 0 to 1 by its ground point: none in a shut building)
+    drawHalos(ctx, seen = () => 1) {
         if (!this.on) return;
         const k = params.ART_SCALE;
         ctx.globalCompositeOperation = 'lighter';
         for (const s of this.shining) {
             if (!s.halos || !s.light || !s.light.halo) continue;
+            ctx.globalAlpha = seen(groundPoint(s.prop));
+            if (!ctx.globalAlpha) continue;
             const sp = s.prop.sprite, b = spriteBox(s.prop), ox = PROP_TYPES[s.prop.propType].parts ? sp.frameX : 0;
             for (const [hx, hy] of s.halos) {
                 const x = hx - ox;
@@ -193,6 +213,7 @@ class Lighting {
                 drawGlow(ctx, b.x + (x + 0.5) * k, b.y + (hy + 0.5) * k, s.light.halo * this.haloGain, s.light.color, s.light.haloStrength);
             }
         }
+        ctx.globalAlpha = 1;
         ctx.globalCompositeOperation = 'source-over';
     }
 
@@ -230,7 +251,7 @@ function litSource(level, rooms, p) {
     const def = PROP_TYPES[p.propType], lit = def.lit, g = groundPoint(p), b = spriteBox(p);
     const at = lit.at ? { x: b.x + lit.at[0] * params.ART_SCALE, y: b.y + lit.at[1] * params.ART_SCALE } : g;
     return {
-        prop: p, when: lit.when, at, halos: lit.halos,
+        prop: p, when: lit.when, at, halos: lit.halos, powered: !!lit.powered,
         room: roomAt(rooms, g.x, g.y),
         building: level.buildings.find(bd => bd.name === lit.when) || null,
         light: lit.light ? params.LIGHT[lit.light] : null,

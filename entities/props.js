@@ -13,12 +13,14 @@
 // for a station against the back wall) and the station stays clear. A seat stands in its
 // station instead, based on the cell's bottom edge, so it draws over whoever sits at it.
 //
-// A table drawn with its chairs (`seats: [{ dx, up, row, lap?, cut? }]`, art px from its ground
+// A table drawn with its chairs (`seats: [{ dx, up, row, lap?, cut?, drop? }]`, art px from its ground
 // point: across, and up to the seat; or `{ <variant>: [...] }`, a drawing's own, for a piece whose
 // drawings face different ways) seats the crowd there, facing `row` (dirIndex8's), drawn in
 // front of the table: a chair seen side on (`lap`) seated from the wardrobe's sit sheet, else sunk the
-// desk chair's SEAT_DROP + 3 below the seat and cut at the seat, or `cut` px up where the table
-// hides the lap (systems/crowd.js).
+// desk chair's SEAT_DROP + 3 below the seat (or `drop`) and cut at the seat, or `cut` px up where the table
+// hides the lap (systems/crowd.js). A table whose top is drawn apart (`top: true`: its image's
+// `_top` sibling, the variant's, cafe_table_v2_top.png, on the same canvas) has the top drawn over
+// whoever sits at it, so it hides their knees (createTop).
 //
 // A desk with a keyboard (`keyboard: true`) has whoever of the crowd sits at its chair typing.
 //
@@ -33,7 +35,8 @@
 // A prop with `states` can be shown another way while something in the game holds: each state is
 // an image on the base's canvas, or { image, frames } for a strip that loops at the base's fps. The
 // system that owns what it means sets it each frame (setPropState; PilotSystem: the printer, the
-// lecture board, the stacks' shelf), and no state is the base image.
+// lecture board, the stacks' shelf), and no state is the base image. An `overlays` one is drawn
+// over it, whatever its state, while it's set (setPropOverlay: the printer's fault light).
 // A prop that animates has `loop: { frames, fps }`: its image is a strip of that many equal
 // frames side by side, frame 0 the approved still (a still is a strip of one). Each one runs its
 // loop offset in time by an amount picked by cellHash of its base cell (any fraction of the loop,
@@ -115,11 +118,24 @@ const PROP_TYPES = {
     // The Faculty Offices' bank of department mailboxes, on the back-wall shelf's footprint
     deptMailboxes:     { image: 'sprites/props/dept_mailboxes.png', footprint: { w: 80, h: 16 } },
     sandwichCounter:   { image: 'sprites/props/sandwich_counter.png',   footprint: { w: 168, h: 12 } },
-    cafeTable:         { image: 'sprites/props/cafe_table.png', variants: 3, footprint: { w: 64, h: 20 },   // v2, v3 the café's
-                         seats: [{ dx: -13, up: 15, row: 2, lap: true }, { dx: 13, up: 15, row: 6, lap: true }] },
+    cafeTable:         { image: 'sprites/props/cafe_table.png', variants: 3, footprint: { w: 64, h: 20 }, top: true,   // v2, v3 the café's
+                         // (its footprint no wider than its cell: the pathfinder's grid blocks every cell a solid box touches, and wider closed row 70)
+                         seats: [{ dx: -24, up: 15, row: 2, lap: true }, { dx: 24, up: 15, row: 6, lap: true }] },
     // The café's own (lists.md §2.1, room 1): the trivia-night table with its benches, the book-swap
-    // shelf on the west wall, the reading corner's coffee table and rug, the parol hung on the back wall
-    cafeCommunalTable: { image: 'sprites/props/cafe_communal_table.png', footprint: { w: 176, h: 28 } },
+    // shelf on the west wall, the reading corner's coffee table and rug, the parol hung on the back wall.
+    // (71c) Its near bench seats three facing it, a seat to a column, each its station's (`stations`);
+    // (91) its far bench two more, facing us (`front`), between the near's, the book club's
+    cafeCommunalTable: { image: 'sprites/props/cafe_communal_table.png', footprint: { w: 176, h: 28 },
+                         // (71c) the near bench's three, and each one's mug once its coffee's brought
+                         // (mugOf): [left x, top y, which] in the image's art px, in the gaps between
+                         // the backs, as much of it as shows (the artist, 12-31). (91) The far bench's,
+                         // their sitters cut at the top's far edge (`cut`, art px above the foot). The
+                         // near bench's sitters, seen from behind, sink to the plank (`drop`) and are cut
+                         // at its top edge, the image's row 21, so their hips rest on it and it hides their
+                         // legs (the lead, 1-1: they stood between the bench and the table)
+                         seats: [{ dx: -30, up: 15, cut: 18, drop: 15, row: 4, mug: [24, 2, 0] }, { dx: 0, up: 15, cut: 18, drop: 15, row: 4, mug: [30, 2, 1] },
+                                 { dx: 30, up: 15, cut: 18, drop: 15, row: 4, mug: [56, 2, 0] },
+                                 { dx: -16, up: 36, cut: 33, row: 0, front: true }, { dx: 16, up: 36, cut: 33, row: 0, front: true }] },
     cafeBookSwap:      { image: 'sprites/props/cafe_book_swap.png', foot: { y: 54 }, footprint: { w: 40, h: 12 } },
     cafeCoffeeTable:   { image: 'sprites/props/cafe_coffee_table.png', footprint: { w: 56, h: 12 } },
     cafeRug:           { image: 'sprites/props/cafe_rug.png', foot: { y: 0 } },
@@ -168,7 +184,10 @@ const PROP_TYPES = {
     // Based 8 art px below its image (placed 16 px lower, so it draws where it did): its footprint
     // then lies in the customers' row, and the row behind it stays open for Finn, out at the west end
     barCounter:    { image: 'sprites/props/bar_counter.png',    foot: { y: 37 + 8 }, footprint: { w: 224, h: 16 } },
-    pubBooth:      { image: 'sprites/props/pub_booth.png',      footprint: { w: 96, h: 24 } },
+    // (90a) the booth, widened: two seen side on across its table, the table's top drawn over them, as
+    // at the café's two-tops; its footprint the table's cell alone, so its benches are its seats' cells
+    pubBooth:      { image: 'sprites/props/pub_booth.png',      footprint: { w: 64, h: 24 }, top: true,
+                     seats: [{ dx: -20, up: 15, row: 2, lap: true }, { dx: 20, up: 15, row: 6, lap: true }] },
     jukebox:       { image: 'sprites/props/jukebox_loop.png', loop: { frames: 4, fps: 4 },        footprint: { w: 56, h: 16 },
                      lit: { when: 'room', light: 'JUKEBOX', masks: ['glow'] } },
     shipsBell:     { image: 'sprites/props/ships_bell.png', ...hangOn(45, 12) },   // raised on the brick, clear of the pinball (lists.md §2.4)
@@ -291,8 +310,12 @@ const PROP_TYPES = {
     // and the office-hours card, hung by Marriott's desk
     printStation:    { image: 'sprites/props/print_station_v2.png', loop: { frames: 1, fps: 2 }, footprint: { w: 64, h: 12 },   // v2: green-bar fanfold out of the slot (the CS Lab's alone)
                        states: { printing: { image: 'sprites/props/print_station_loop.png', frames: 2 },
-                                 waiting: 'sprites/props/print_station_waiting.png' } },
+                                 waiting: 'sprites/props/print_station_waiting.png' },
+                       // its fault light, over whichever state, while it's jammed or out of paper (PilotSystem.dress)
+                       overlays: { jammed: { image: 'sprites/props/print_station_fault.png', frames: 2, fps: 2,
+                                             glow: 'sprites/props/print_station_fault_glow.png' } } },
     handInBox:       { image: 'sprites/props/hand_in_box.png',      ...hangOn(32, 12) },
+    statsHandInBox:  { image: 'sprites/props/hand_in_box_stats.png', ...hangOn(32, 12) },   // Nair's (Stats 101): the same box, its card STAT 101
     officeHoursCard: { image: 'sprites/props/office_hours_card.png', ...hangOn(16, 22) },
     serverRack:      { image: 'sprites/props/server_rack_loop.png', loop: { frames: 8, fps: 8 },      footprint: { w: 52, h: 16 } },
     photocopier:     { image: 'sprites/props/photocopier.png',      footprint: { w: 60, h: 16 } },
@@ -417,15 +440,21 @@ const PROP_TYPES = {
     streetSignCascade:  { image: 'sprites/props/street_sign_cascade.png',  footprint: { w: 12, h: 8 } },
     // Shop fronts: blade signs on brackets and awnings. On a south front (the bookstore, the café,
     // the sandwich shop) they hang outside, over the sidewalk just south of the sill, in the overhead
-    // pass, so people walk under them. The Ballast's stands on its own post at Spruce's south edge,
-    // across its back strip (design/doors.md §3), its foot the post's (x 0..2) base
-    bladeBookstore:  { image: 'sprites/props/blade_bookstore.png', overhead: true },
-    bladeCafe:       { image: 'sprites/props/blade_cafe.png',      overhead: true },
+    // pass, so people walk under them; on the new front, at its door's head (design/buildings-outside.md
+    // §1): each foot (art px) is its depth south of the wall's base (its y in the map), plus the
+    // face's 96, less its top's y on the face (a blade's top at the door head, an awning's 5 px
+    // over it: uwtBrick's head at face y 13, the shop's at 16). The Ballast's stands on its own post
+    // at Spruce's south edge, across its back strip (design/doors.md §3), its foot the post's (x
+    // 0..2) base. The Writing Center's blade and Stats' awning are their marks
+    bladeBookstore:  { image: 'sprites/props/blade_bookstore.png', overhead: true, foot: { y: 11 + 96 - 14 } },
+    bladeCafe:       { image: 'sprites/props/blade_cafe.png',      overhead: true, foot: { y: 11 + 96 - 14 } },
+    bladeWriting:    { image: 'sprites/props/blade_writing.png',   overhead: true, foot: { y: 11 + 96 - 14 } },
     bladeBallast:    { image: 'sprites/props/blade_ballast.png',   foot: { x: 1 }, footprint: { w: 8, h: 8 },
                        lit: { when: 'The Ballast', masks: ['glow'] } },   // the one lit sign on the street, while the pub's open
-    bladeSandwich:   { image: 'sprites/props/blade_sandwich.png',  overhead: true },
-    awningBookstore: { image: 'sprites/props/awning_bookstore.png', overhead: true },
-    awningSandwich:  { image: 'sprites/props/awning_sandwich.png',  overhead: true },
+    bladeSandwich:   { image: 'sprites/props/blade_sandwich.png',  overhead: true, foot: { y: 11 + 96 - 16 } },
+    awningBookstore: { image: 'sprites/props/awning_bookstore.png', overhead: true, foot: { y: 12 + 96 - 8 } },
+    awningSandwich:  { image: 'sprites/props/awning_sandwich.png',  overhead: true, foot: { y: 14 + 96 - 11 } },
+    awningStats:     { image: 'sprites/props/awning_stats.png',     overhead: true, foot: { y: 12 + 96 - 8 } },
     // The Customs House flag on its pole. The flag is its own prop, its hoist at the pole's (x 4, y
     // 6), based just behind the pole. (The birds are critters: params.CRITTERS)
     flagpole:        { image: 'sprites/props/flagpole.png', footprint: { w: 16, h: 8 } },
@@ -460,10 +489,10 @@ const PROP_TYPES = {
     railSign:        { image: 'sprites/props/rail_crossbuck.png',   footprint: { w: 12, h: 8 } },   // "look both ways"
     trafficCone:     { image: 'sprites/props/traffic_cone.png',     footprint: { w: 20, h: 8 } },
     sawhorse:        { image: 'sprites/props/sawhorse.png',         footprint: { w: 76, h: 10 } },
-    // Wall decals on a front's façade band, like the awnings: just above their base on the
-    // building's front line
-    wheatpastePosters: { image: 'sprites/props/wheatpaste_posters.png', foot: { y: 27 + 6 } },
-    wallTags:          { image: 'sprites/props/tags.png',               foot: { y: 32 + 2 } },
+    // Wall decals on a front's piers, at eye height (design/buildings-outside.md §1): their middles
+    // about 45 art px over the wall's base, on the building's front line
+    wheatpastePosters: { image: 'sprites/props/wheatpaste_posters.png', foot: { y: 27 + 31 } },
+    wallTags:          { image: 'sprites/props/tags.png',               foot: { y: 32 + 29 } },
 
     // ── New assets C: the rooms ─────────────────────────────────────────────────────────────
     backBar:         { image: 'sprites/props/back_bar.png' },   // on the back wall behind the bar
@@ -488,8 +517,12 @@ const PROP_TYPES = {
     posterEmSpectrum:    { image: 'sprites/props/poster_em_spectrum.png',    ...hangOn(32, 20) },
     // The CS Lab's own furniture: a laminate table under each CRT, low chairs that leave the screens
     // in view, and the hardware bench at its lab-bench station
+    // (`off`, its screen dark: while the lab is closed, `powered`, Lighting)
     csStation:       { image: 'sprites/props/cs_station.png', variants: 11, named: true, footprint: { w: 64, h: 12 },
-                       lit: { when: 'room', masks: ['glow'] }, keyboard: true },   // each desk's screen and clutter its own
+                       states: { off: 'sprites/props/cs_station_off.png' },
+                       // taped over its screen while it's broken (a computer fault: Lighting dresses it)
+                       overlays: { outOfOrder: { image: 'sprites/props/cs_station_out_of_order.png', frames: 1, fps: 1 } },
+                       lit: { when: 'room', masks: ['glow'], powered: true }, keyboard: true },   // each desk's screen and clutter its own
     csWhiteboard:    { image: 'sprites/props/whiteboard_code.png' },
     // The CS Lab's own (the lead's 12-26 notes): the minicomputer kept as a curio, the HELLO, WORLD
     // banner hung above the whiteboard, the cable runs on the floor, the beanbag, the pizza box and
@@ -814,9 +847,11 @@ function understorey(level, trees, placed, stands) {
 // A type's entry as variant v draws it (variant 1: the type's own): the same entry with the
 // variant's image, so its looks (seasonalImage), masks (maskImage), loop and states follow the
 // variant (a state drawn on the base's name, library_stacks_gap.png, is the variant's on its name,
-// library_stacks_v2_gap.png), and its own foot where the type lists them (`feet`)
-function propArt(type, variant = 1) {
+// library_stacks_v2_gap.png), and its own foot where the type lists them (`feet`). Its `top`
+// (a type's with `top`): the same, its image the variant's `_top` sibling (topArt)
+function propArt(type, variant = 1, top = false) {
     const def = PROP_TYPES[type];
+    if (top) return topArt(propArt(type, variant));
     if (variant === 1) return def.feet ? { ...def, foot: def.feet[0] } : def;
     const stem = path => path.replace(/\.png$/, ''), from = stem(def.image), to = `${from}_v${variant}`;
     const states = def.states && Object.fromEntries(Object.entries(def.states).map(([k, s]) =>
@@ -824,6 +859,10 @@ function propArt(type, variant = 1) {
     const art = { ...def, image: `${to}.png`, ...(states ? { states } : {}) };
     return def.feet ? { ...art, foot: def.feet[variant - 1] } : art;
 }
+
+// An entry's top, drawn apart over whoever sits at it (`top`): the entry with its image's `_top`
+// sibling (cafe_table_v2.png → cafe_table_v2_top.png), its looks after that, and no states
+const topArt = art => ({ ...art, image: maskImage(art, 'top'), states: undefined, overlays: undefined });
 
 // Every variant's entry of a type, variant 1 first
 const propArts = type => Array.from({ length: PROP_TYPES[type].variants || 1 }, (_, i) => propArt(type, i + 1));
@@ -860,15 +899,16 @@ function withVariants(level, props) {
 // behind it) as props, one per part for a prop with parts: the level's own, and the street's
 // decals for the season (SeasonSystem). A prop placed by its base point may still name the
 // station it serves ({ type, x, y, station }: a book's shelf, a reading table), so the station's
-// pointer finds it
+// pointer finds it; a table may name a station for each of its seats instead ({ stations }, in its
+// type's `seats` order: the communal table's bench, 71c), each that station's seat (tableSeats)
 function placedProps(level, placements) {
     return placements.flatMap(p => {
-        const { type, station } = p;
+        const { type, station, stations } = p;
         const { x, y } = p.x === undefined ? stationBase(level, station, PROP_TYPES[type].seat) : p;
         const { w, h } = PROP_TYPES[type].footprint || { w: 0, h: 0 };
         const box = { x: x - w / 2, y: y - h, w, h };
         const parts = PROP_TYPES[type].parts || [undefined];
-        return parts.map((part, i) => ({ type, part, box, solid: i === 0 && w > 0 && h > 0, station, variant: p.variant }));
+        return parts.map((part, i) => ({ type, part, box, solid: i === 0 && w > 0 && h > 0, station, stations, variant: p.variant }));
     });
 }
 
@@ -876,8 +916,8 @@ function placedProps(level, placements) {
 // strip, or one part's columns of it (the bottom h rows). A part keeps the whole image's ground
 // point, so the parts stand together on one base point. A season's image keeps its base image's
 // canvas, so the sprite's frame and foot hold in every look. Drawn as `variant` (propArt)
-function propSprite(type, part, look = [], variant = 1) {
-    const def   = propArt(type, variant);
+function propSprite(type, part, look = [], variant = 1, top = false) {
+    const def   = propArt(type, variant, top);
     const image = ASSET_MANAGER.getAsset(seasonalImage(def, look));
     const foot  = def.foot || {};
     const frameW = image.width / (def.loop ? def.loop.frames : 1);
@@ -887,10 +927,11 @@ function propSprite(type, part, look = [], variant = 1) {
 }
 
 // A placed prop's drawn pixels, world px: { type, x0, x1, top, bottom, gx, ground }, its box cut
-// to what's opaque in its first frame (mirrored with it), and its ground point (kitWindows)
+// to what's opaque in its first frame (mirrored with it), and its ground point (kitWindows); its
+// top's with `top` (a type's with one: tableSeats)
 const PROP_INK = new Map();
 function propInk(spec) {
-    const sprite = propSprite(spec.type, spec.part, [], spec.variant), s = params.ART_SCALE;
+    const sprite = propSprite(spec.type, spec.part, [], spec.variant, spec.top), s = params.ART_SCALE;
     const b = spriteBox({ position: spec.box, drawWidth: spec.box.w, drawHeight: spec.box.h, sprite, clipY: spec.clipY, flip: spec.flip });
     const key = `${sprite.image.src}|${sprite.frameX},${sprite.frameY},${sprite.frameWidth},${sprite.frameHeight}`;
     if (!PROP_INK.has(key)) {
@@ -928,12 +969,22 @@ function setPropState(game, prop, state) {
     if (!prop.loop || prop.loop.frames === 1) prop.sprite.frameX = 0;
 }
 
-// Every image a prop type may draw: its looks' (seasonalImages) and its states'
-const propImages = def => [...seasonalImages(def), ...Object.values(def.states || {}).map(s => typeof s === 'string' ? s : s.image)];
+// Shows an overlay of a prop's type (`overlays`) over it, whatever its state (null: none): a strip
+// of `frames` the size of its image, looped at `fps`, drawn untinted as a light is, with its `glow`
+// added over its first frame where it's dark (RenderSystem.drawOverlay)
+function setPropOverlay(prop, name) {
+    const o = name && (PROP_TYPES[prop.propType].overlays || {})[name];
+    prop.overlay = o ? { ...o, image: ASSET_MANAGER.getAsset(o.image), glow: o.glow ? ASSET_MANAGER.getAsset(o.glow) : null } : null;
+}
+
+// Every image a prop type may draw: its looks' (seasonalImages), its states', its overlays' and its top's
+const propImages = def => [...seasonalImages(def), ...Object.values(def.states || {}).map(s => typeof s === 'string' ? s : s.image),
+                           ...Object.values(def.overlays || {}).flatMap(o => [o.image, ...(o.glow ? [o.glow] : [])]),
+                           ...(def.top ? seasonalImages(topArt(def)) : [])];
 
 // A prop entity: its box is the anchor (base = bottom-centre) and, if solid, its collider. It's
 // drawn in the game's look (SeasonSystem redresses it, by its propType, when the look changes)
-function createProp(game, { type, part, box, solid, clipY, station, variant = 1, flip }) {
+function createProp(game, { type, part, box, solid, clipY, station, stations, variant = 1, flip }) {
     const entity = {
         removeFromWorld: false,
         drawWidth:  box.w,
@@ -944,6 +995,7 @@ function createProp(game, { type, part, box, solid, clipY, station, variant = 1,
         variant,                                                // which of its type's drawings (propArt)
     };
     if (station) entity.station = station;                      // the station it serves (its id)
+    if (stations) entity.stations = stations;                   // a station for each of its seats (tableSeats)
     if (flip) entity.flip = true;                               // mirrored: a leaning tree leaning west
     if (clipY !== undefined) entity.clipY = clipY;
     if (solid) entity.collider = new Collider(box.w, box.h);
@@ -963,4 +1015,25 @@ function createProp(game, { type, part, box, solid, clipY, station, variant = 1,
     else if (PROP_TYPES[type].overhead) entity.overhead = true; // drawn over everything sorted
     else game.addEntity(entity);
     return entity;
+}
+
+// A prop's top (its type's `top`: topArt), drawn over whoever sits at it so it hides their knees:
+// an entity of its own, not solid and not one of game.props (game.tops), on the prop's box and
+// mirrored with it, in the game's look (SeasonSystem), lit, tinted, faded and shut in as the prop
+// is (RenderSystem). Its ground line is params.TOP_SORT px in front of the prop's and its foot as
+// much lower in its image, so it sorts just after the sitters (tableSeats) and lines up on the prop
+function createTop(game, prop) {
+    const sprite = propSprite(prop.propType, undefined, lookOf(game), prop.variant, true);
+    sprite.footY += params.TOP_SORT / params.ART_SCALE;
+    const top = {
+        removeFromWorld: false,
+        drawWidth:  prop.drawWidth,
+        drawHeight: prop.drawHeight,
+        position:   new Position(prop.position.x, prop.position.y + params.TOP_SORT),
+        sprite,
+        topOf:      prop,                                       // the prop it's the top of
+    };
+    if (prop.flip) top.flip = true;
+    game.addEntity(top);
+    return top;
 }

@@ -7,10 +7,54 @@ function catArt(image) {
         yawn: { row: 9, frames: 11, fps: 5, once: true } } };
 }
 
+// Every job's terms (params.JOBS), the café's (DEVPLAN item 62a), which a job's entry has and may
+// say otherwise: its weekly draw, each Sunday 17:00, of the coming period's shifts (SHIFTS a worker,
+// drawn uniformly in that range; SLOT_STAFF workers a slot; in the WEEKS types shifts run in); the
+// slots you may block a period (BLOCK_MAX); the minutes before a shift its
+// line is up (LINE_EARLY, as a lecture's ATTEND_EARLY); and favor, the designer's doubled numbers,
+// settled by Chris (favor's scale as a whole is item 64): a shift scores the core's JUDGE ×
+// SHIFT_WEIGHT, worked +4, late +2, missed -4; a block, a drop and a quit cost what they say; the
+// job holds while the manager's favor is at or above FLOOR. The rest are defaults
+// The café's two-tops by number, each its cell [col, row]: drawn on its cell's bottom edge, its
+// station (cafe-table-<n>) the cell south of it. Three cells apart in a row, so sitters back to back
+// clear each other (the designer, 12-31, lists.md §2.1 piece 6): 1, at (23, 73) two cells from the
+// reading table, is gone, and the rest keep their numbers (a saved order names its table)
+const CAFE_TOPS = { 2: [20, 70], 3: [23, 70], 4: [26, 70], 5: [26, 68], 6: [20, 68] };
+// The café's tables (71b): the reading table by the window and the two-tops, each a station an
+// asker for here waits at, seated (ASKERS.WAIT `table`), its coffee brought there; the café's post
+// serves them (POSTS.cafe)
+const CAFE_TABLES = ['cafe-seating', ...Object.keys(CAFE_TOPS).map(n => `cafe-table-${n}`)];
+// (71c) the communal table's near bench, west to east: a station for each of its seats, worked from
+// the cell south of the bench (maps/campus.js), where the professors' coffee is had (CAFE.COFFEE);
+// the café's post serves them too
+const CAFE_COMMUNAL = ['cafe-communal-1', 'cafe-communal-2', 'cafe-communal-3'];
+// (91) the book club's (params.JOBS.bookclub): the communal table's far bench, west to east, a
+// station for each of its two seats, worked from the cell north of it, its sitters facing us, each
+// between two of the near bench's so they're seen; and the club's seats on the near bench, west to
+// east, in its seats' cells (their stations the café's the rest of the week: a seat is where you sit, a
+// station whose work it is). Five with you, in the middle, club-near-2, the night's (design/friendship.md
+// §7; the lead, 1-1: you sit there as in the booth). Each reached across the table (params.TABLE_REACH)
+const CLUB_FAR = ['club-far-1', 'club-far-2'];
+const CLUB_SEATS = [...CLUB_FAR, 'club-near-1', 'club-near-2', 'club-near-3'];
+
+const JOB_TERMS = {
+    DRAW_AT: { day: 1, minute: 660 }, SHIFTS: [1, 3], SLOT_STAFF: 1, BLOCK_MAX: 2, WEEKS: ['active'],
+    LINE_EARLY: 60, SHIFT_WEIGHT: 2,
+    BLOCK_FAVOR: -2, DROP_FAVOR: -3, QUIT_FAVOR: -4, START_FAVOR: 0, FLOOR: -6,
+};
+
+// Friendship's unit, a show (DEVPLAN 90a; design/friendship.md §1): showing up to a standing thing
+// that matters to someone, the core's JUDGE.ON_TIME × weight 2 (the study group's session, a night
+// with Jordan). Every friendship number is written in it (params.FRIEND_SHOW)
+const FRIEND_SHOW = 4;
+
 const params = {
     UI_HEIGHT:          88,  // px reserved at top for HUD (64 main + the timeline strip)
     TIMELINE_HEIGHT:    24,  // px, the day timeline under the HUD, tall enough for a line of text
     MINUTES_PER_SECOND:  2,  // game minutes per real second
+    // A picture that fails to load is asked for again (AssetManager): RETRIES more times, WAIT ms
+    // times the try apart, before it counts as failed (a server asked for ~1,460 files may refuse a few)
+    ASSETS: { RETRIES: 4, WAIT: 300 },
 
     // Art (see ART.md)
     ART_SCALE:    2,   // art pixels → world pixels: 32px art tiles fill the 64px grid
@@ -27,6 +71,7 @@ const params = {
         talk: { frames: 4, fps: 6, rows: 8, fallback: 'idle' },
         type: { frames: 4, fps: 8, rows: 1, fallback: 'idle' },
         sit:  { frames: 1, fps: 1, rows: 1, fallback: 'idle' },
+        lap:  { frames: 4, fps: 4, rows: 8, fallback: 'sit' },    // seated side on in a table's chair (a `lap` seat): the wardrobe's sit sheet, its east row or west
         work:    { frames: 4, fps: 6, rows: 1, fallback: 'idle' },   // at a counter or bench, one facing
         write:   { frames: 4, fps: 4, rows: 1, fallback: 'sit' },    // writing at a table, seated
         perform: { frames: 6, fps: 8, rows: 1, fallback: 'idle' },   // Finn's strum
@@ -83,7 +128,11 @@ const params = {
         ROOMS: {
             'Campus Cafe':   { line: 'cafe-counter', rain: true, hours: [['all', 7 + 40 / 60, 8.5, 0, 2, 'line'], ['all', 8.5, 10, 3, 5, 'line'], ['all', 14, 16, 3, 4], ['all', 18, 20, 0, 2], ['all', 10, 18, 1, 3]] },
             'Library':       { rain: true, hours: [['thu', 16, 17, 0, 2], ['thu', 19, 23, 6, 6], ['wk', 12, 17, 3, 5]] },
-            'CS Lab':        { hours: [['thu', 18, 23, 10, 12], ['all', 8, 23, 2, 4]] },
+            // its busy times, before Friday's homework (Sam's word: "Thursday nights are bad. Friday
+            // before five is worse."): Thursday evening and Friday afternoon, Friday the busier (the
+            // lead, 12-29: 4 to 6 of its prints and questions an hour). It's open only while someone's
+            // on (Sam's hours, the aide's shifts); 11 at most, its dressing desks' chairs
+            'CS Lab':        { hours: [['thu', 17, 21, 7, 8], ['fri', 13, 17, 9, 10], ['all', 8, 23, 2, 4]] },
             'Bookstore':     { hours: [['wk1', 9, 17, 3, 5], ['all', 9, 17, 0, 1]] },
             'Registration':  { hours: [['wk1', 8, 17, 4, 8], ['all', 8, 17, 0, 2]] },   // add/drop week: waiting on the benches, a number in hand
             'Dorm':          { rain: true, hours: [['all', 18, 24, 2, 3]] },
@@ -96,18 +145,22 @@ const params = {
     // place), `days` (daysHold), `from` and `to` in game minutes since 6:00 (as a gig's), `comes`
     // whom it brings there (their gigs: sceneGigs), and `steps`, who does what at once, each done
     // when everyone in it is: a gesture of theirs by name, ['talk', s] facing the step's other
-    // talker, or ['wait', s]. NEAR px: the cast still and that close to the place to begin; MAX s a
-    // scene may run; CLEAR px: the crowd keeps that far off a scene's place while its window is
+    // talker, or ['wait', s]. NEAR px: the cast still and that close to the place to begin; LEFT
+    // game minutes of its window it needs still to come to begin, as its cast goes at the window's
+    // end (the longest, Something different, plays 15: a scene that can't finish isn't begun); MAX s
+    // a scene may run; CLEAR px: the crowd keeps that far off a scene's place while its window is
     // open, and a room holding one fills at most half its seats
     SCENES: {
-        NEAR: 160, MAX: 30, CLEAR: 128,
+        NEAR: 160, LEFT: 16, MAX: 30, CLEAR: 128,
         LIST: [
-            // 1: Dani has it poured and points; he takes the mug. Tuesdays and Thursdays: his 9:00
-            // lecture has him on the stairs by 7:20 the other weekdays
-            { name: 'The first regular', at: 'cafe-counter', days: ['tue', 'thu'], from: 90, to: 110, comes: ['Dr. Marriott'],
+            // 1: Dani has it poured and points; he takes the mug. Thursdays: his 9:00 lecture has him
+            // on the stairs by 7:20 the other weekdays, and on Tuesdays he sits down to the
+            // professors' coffee instead (71c: CAFE.COFFEE)
+            { name: 'The first regular', at: 'cafe-counter', days: ['thu'], from: 90, to: 110, comes: ['Dr. Marriott'],
               steps: [{ 'Dani Reyes': 'point' }, { 'Dr. Marriott': ['wait', 2] }, { 'Dr. Marriott': 'coffee' }] },
-            // 2: he reads the board twice; she waits with the towel and doesn't point; then they talk
-            { name: 'Something different', at: 'cafe-counter', days: 'wk', from: 120, to: 140, comes: ['Dr. Chebib'],
+            // 2: he reads the board twice; she waits with the towel and doesn't point; then they talk.
+            // Weekdays but Tuesday, when he sits down to the professors' coffee (71c: CAFE.COFFEE)
+            { name: 'Something different', at: 'cafe-counter', days: ['mon', 'wed', 'thu', 'fri'], from: 120, to: 140, comes: ['Dr. Chebib'],
               steps: [{ 'Dr. Chebib': 'menu', 'Dani Reyes': 'towel' }, { 'Dr. Chebib': 'menu' }, { 'Dr. Chebib': ['talk', 5], 'Dani Reyes': ['talk', 5] }] },
         ],
     },
@@ -116,11 +169,23 @@ const params = {
     // at the seat's base line: sit and type frames come out at standing height, so this puts the
     // head at seated height and keeps the legs from showing under the chair (draw only)
     SEAT_DROP:    8,
+    // A prop's top drawn apart (`top`: the café's two-tops, createTop) sorts this many px in front of
+    // its base: after whoever sits side on in its chairs (drawn at tableSeats' `sort` less 2, 1 in
+    // front of the base: groundPoint), and before a mug on it (mugOf, 1 in front of the top)
+    TOP_SORT:     2,
     SEAT_HIPS:   20,   // art px from a character's feet up to its hips (the sheets' row 49 over CHAR_FOOT_Y)
     // Seated side on at a table (the wardrobe's sit sheet, its east row; the west row its mirror):
     // the thigh's underside on art row `thigh`, resting on the chair's seat, and the seat under it
-    // from x `seat[0]` to `seat[1]`, left of the cell's middle facing east
-    SIT: { thigh: 54, seat: [24, 36] },
+    // from x `seat[0]` to `seat[1]`, left of the cell's middle facing east. Over anyone seated, what
+    // stacks over the head (headTop) starts `head` art px above their hair as drawn, the gap a
+    // standing head gets (CHAR_HEAD_Y, row 2, over the wardrobe's hair at row 3): a sit sheet's
+    // head is lower in its frame, by 7 rows the wardrobe's and 1 to 4 a named one's (the lead, 12-31)
+    SIT: { thigh: 54, seat: [24, 36], head: 1, front: 26 },   // (91) front: rows a standing frame sinks at a seat facing us (a `front` seat: AnimationSystem)
+    // The arrival day's tutorial (systems/scene.js): a yes to Jordan's "want to come?" and no
+    // Registration by WAIT_UNTIL minutes into that day (noon), and he stops waiting: the tutorial's
+    // one ending, no line and no favor lost (the lead, 12-31). Casey on the dorm desk for your key
+    // stands in the cell CASEY_AT (col, row), beside the desk, east of where you stand at it
+    TUTORIAL: { WAIT_UNTIL: 360, CASEY_AT: [49, 30] },
     // A back-wall window is hidden by a standing piece in front of it whose drawn top is more than
     // HIDE px above the wall's base, or a hung one across it (kitWindows); FRAME is where a window's
     // frame lies across its column (px), for a kit that hasn't measured its own (`frame`)
@@ -133,14 +198,18 @@ const params = {
     WEAR: { SHARE: 0.05, SEATS: ['parkBench', 'busShelter', 'bikeRack'],
             COUNTERS: ['kitchenCounter', 'cafeCounter', 'sandwichCounter', 'barCounter', 'coffeeCounter', 'windowCounter',
                        'circulationDesk', 'hotelDesk', 'registrationDesk'] },
-    CULL_MARGIN: 384,  // px beyond the view still drawn: covers the tallest prop above its base
+    CULL_MARGIN: 384,  // px beyond the view still drawn: what draws past a sprite's box (a halo, an umbrella)
     PROP_VARIANT_NEAR: 96,   // px: two props of a type whose base points are this close differ in variant where they can (withVariants)
     // E's one reach: px from the player's centre to a station, shop, bed or person it acts on
     // (interactTarget); an open talk or shop closes once the player is LEAVE_RADIUS away
     INTERACT_RADIUS: 52,
     LEAVE_RADIUS:    78,  // 1.5 x INTERACT_RADIUS
+    // (91) a station whose `reach` is this, and whoever sits at it, are reached across a table (the
+    // book club's: reachOf), its talk open till LEAVE_RADIUS as much farther
+    TABLE_REACH:    150,
     SEAT_FRONT:      24,  // px in front of a solid seat (a bench) its reading point stands (game.readSeats)
     GIG_EARLY:        5,  // game minutes early an NPC means to reach a gig (a lecture's board), over its walk there
+    WALK_ROUND:      30,  // the gap two places' windows need, the walk plus GIG_EARLY, is rounded up to this (design/job-shape.md §1.1)
     // The player's walk, px/s: from the dorm bed to a Lecture Hall desk (97-104 cells) is 57-61 game
     // minutes, so the default alarm's wake makes Monday's 9:00 lecture with minutes to spare
     // (pilot_check, walkToLecture; 180 made it 69-74, after its 9:10)
@@ -175,12 +244,14 @@ const params = {
     // How a person meets what blocks (systems/movement.js, design/collision.md §3): the collider
     // is the FEET, a box at the bottom centre of the 48 x 48 draw box ({ w, h, x, y }: size and
     // offset), so only the feet meet things and the body overlaps what's behind it; a move along
-    // one axis that's blocked looks up to NUDGE px sideways for a way round (a third of a tile)
-    MOVE: { FEET: { w: 28, h: 14, x: 10, y: 32 }, NUDGE: 22 },
+    // one axis that's blocked looks up to NUDGE px sideways for a way round (a third of a tile);
+    // a seated person stops the player BELOW_SEAT px further back coming up from below them (half
+    // a tile), so the player isn't drawn over them (seatBox; the lead, 12-28)
+    MOVE: { FEET: { w: 28, h: 14, x: 10, y: 32 }, NUDGE: 22, BELOW_SEAT: 32 },
     // A save (systems/save.js): its shape's VERSION, bumped whenever a saved component or the
     // world's shape changes (a save from another is refused), and the local-storage KEY the named
     // saves are kept under
-    SAVE: { VERSION: 4, KEY: 'professor-life-sim:save' },     // 4: skills in hundredths of a point (item 80); 3: NPCState has the brain's chosen task and the minute it chose (item 65)
+    SAVE: { VERSION: 5, KEY: 'professor-life-sim:save' },     // 5: the job shape (item 88): the posts' runs retired, the two CS 101 students and their events, founded:; 4: skills in hundredths of a point (item 80); 3: NPCState has the brain's chosen task and the minute it chose (item 65)
     // Dev tools (systems/devpanel.js): ON in the repo, off in a published build (tools/publish.sh
     // turns it off, and with it the panel); KEY opens the panel. A skip steps the game SKIP_DT s a
     // frame (setup.js, skipTo); run by the game's own loop, it takes SKIP_MS ms of those steps a
@@ -188,12 +259,25 @@ const params = {
     DEV: { ON: false, KEY: '`', SKIP_DT: 1 / 10, SKIP_MS: 30 },
     ALARM_DEFAULT:    8,  // the bed's alarm, as it opens (SleepSystem: one of ALARM_HOURS)
     NAME_RADIUS:    192,  // px from the player within which a building's name shows, by its door
+    // What someone says over them: within RADIUS px of the player (an NPC's ambient line, a one-off
+    // line), and a one-off line (sayOver) for SAID world minutes
+    SPEECH: { RADIUS: 220, SAID: 5, HOLD: 10, ASK: 10,
+              // (91) who writes their words and holds them up, never says them (GDD §2.25: Casey, who's
+              // Deaf; the lead, 1-1): a line over them is a note (RenderSystem), their notebook up
+              // (writing: GestureSystem), as at the dorm desk
+              WRITTEN: ['Casey Drummond'] },     // HOLD: the most a one-off line waits, unseen under a toast, for its SAID (sayOver); ASK: how long a night's ask, heard, stays ahead of the friend's own word (NIGHT_FIRST_SAYS)
 
     // A prop drawn taller than FADE_HEIGHT (world px; a cell and a half, so walk-on steps and low
     // furniture stay solid) fades to FADE_ALPHA while it hides the player, easing over FADE_TIME s
     FADE_HEIGHT: 96,
     FADE_ALPHA:  0.4,
     FADE_TIME:   0.15,
+    // A building's outside (maps/buildingkit.js, kitOutside) eases open as the player goes in, and
+    // shut as they leave, over OUTSIDE_EASE s (the lead, 12-30)
+    OUTSIDE_EASE: 0.2,
+    // ...and what stands within ROOM_BACK_EDGE px north of a back wall's base is in its room (a rug at
+    // its back edge), hidden while it's shut (insideOf)
+    ROOM_BACK_EDGE: 16,
 
     // A kit wall's face, art px (design/doors.md §1): the kits' piece cells, their faces' rects and
     // the pieces hung on a back wall follow from it (maps/buildingkit.js, entities/props.js). Every
@@ -427,7 +511,8 @@ const params = {
     // where it's brighter than the ambient, and its doors throw SPILL; while a gig runs in it, its
     // house lights are down (GIG_ROOM, at any hour) and a SPOT lights the stage. A sprite's tinted
     // copy is kept by its light rounded to TINT_STEP, up to TINT_KEEP copies an image, and at most
-    // TINT_BUDGET new copies are made a frame (Lighting)
+    // TINT_BUDGET new copies are made a frame (Lighting), except the first after a skip (a sleep, a bus)
+    // or one the clock jumped more than TINT_JUMP game minutes to (a game loaded): then all of them (the lead, 1-1)
     DAYLIGHT: { fall:   { sunrise: 7.25, sunset: 17.5 }, winter: { sunrise: 7.75, sunset: 16.25 },
                 spring: { sunrise: 6,    sunset: 20.25 }, summer: { sunrise: 5.5, sunset: 21 } },
     LIGHT: {
@@ -460,7 +545,7 @@ const params = {
         // one glints, drawn again in the pool's colour at GLINT of its strength
         WET_GAIN: { winter: 1.25 }, GLINT: 0.7,
         SPOT:    { color: [255, 240, 210], radius: 110, squash: 0.7, spriteGain: 1 },
-        TINT_STEP: 8, TINT_KEEP: 6, TINT_BUDGET: 24,
+        TINT_STEP: 8, TINT_KEEP: 6, TINT_BUDGET: 24, TINT_JUMP: 5,
     },
 
     // The systems core (design/systems-core.md; DEVPLAN items 59, 60 and 80). Every value is a whole
@@ -503,10 +588,15 @@ const params = {
             'office-desk':        { step: 0,  mode: 'submit' },     // the hand-in, at the instructor's desk
             'dorm-desk':          { step: 10, mode: 'active', seat: true },
             'classroom-board':    { step: 10, mode: 'active' },
-            'classroom-desk':     { step: 2,  mode: 'passive', seat: true },     // the lecture's short step (the spec's PILOT.NOTE_STEP_MIN)
+            'classroom-desk':     { step: 2,  mode: 'passive', seat: true },     // the lecture's short step (the spec's NOTE_STEP_MIN)
             'cafe-seating':       { step: 10, mode: 'passive', seat: true },
             'pub-table':          { step: 10, mode: 'passive', seat: true },
             'bar-counter':        { step: 10, mode: 'passive' },
+            'karaoke-mic':        { step: 5,  mode: 'active' },     // (90a) the Ballast's stage: sing when you're called up (design/friendship.md §3)
+            'ballast-regular':    { step: 10, mode: 'passive' },    // (90b) where a regular stands at the Ballast on a Sunday: say hello, hear Sam out
+            'stage-front':        { step: 5,  mode: 'passive' },    // (90c) before the Ballast's stage, for Finn's last song on a Friday
+            'club-seat':          { step: 10, mode: 'passive' },    // (91) a book club member's seat at the café's table: hear them out, across it
+            'bus-stop':           { step: 0,  mode: 'passive' },    // (90c) the bus shelter on the Esplanade: Seattle's bus
             'bed':                { step: 0,  mode: 'submit' },
             'registration-desk':  { step: 0,  mode: 'submit' },
             'cafe-counter':       { step: 0,  mode: 'submit' },
@@ -520,16 +610,209 @@ const params = {
             ...Object.fromEntries([1, 2, 3, 4].map(n => [`library-stacks-${n}`, { step: 0, mode: 'submit' }])),
             'reading-table':      { step: 10, mode: 'active', seat: true },     // practise, debug on paper; a seat to read at
             'book':               { step: 10, mode: 'active', carried: true },  // a book you hold: read it at any seat
+            'by-hand':            { step: 10, mode: 'active', carried: true },  // work by hand (Stats 101's Calculate, Correct): at any seat, as fast as the lab's software for now
             'book-return':        { step: 0,  mode: 'submit' },
             // The café job's (DEVPLAN item 62a): a shift, worked by being behind the bar
-            'cafe-bar':           { step: 10, mode: 'passive' },
+            'cafe-bar':           { step: 10, mode: 'active' },          // (71a: a coffee made with E held, as the lab's desk)
             'notice-board':       { step: 0,  mode: 'submit' },     // read what's pinned up (NPCDialogueSystem)
             // The study group's (DEVPLAN item 72): a session, attended by sitting at the library's table
             'study-group':        { step: 10, mode: 'passive', seat: true },
-            // A keeper's side of a shop's counter (DEVPLAN item 65 (d)): a post worked by being there
+            // A keeper's side of a shop's counter (DEVPLAN item 65 (d)): where its keeper waits on shift
             'staff-post':         { step: 10, mode: 'passive' },
+            // The CS Lab's aide's desk (DEVPLAN item 88): where the lab's keeper waits on shift
+            'aide-desk':          { step: 10, mode: 'active' },
+            // The CS Lab printer's own side (DEVPLAN item 73): its faults are fixed there (a jam
+            // cleared: params.FAULTS), beside its tray
+            'printer':            { step: 10, mode: 'active' },
+            // Beside a lab computer (DEVPLAN 73d): where the server stands to help whoever's on it
+            // (params.ORDERS.SIDE), the asker's place and the server's separate, as at Marriott's desk
+            'computer-side':      { step: 10, mode: 'active' },
+            // Beside a lab desk's chair (73e): where the server stands to help whoever raised a hand there
+            'lab-desk':           { step: 10, mode: 'active' },
+            // Marriott's side of his office desk, at his chair (DEVPLAN item 88): where he sees
+            // whoever asks at the office desk (params.ORDERS). `staff`: his, never the player's,
+            // so it shows no name
+            'faculty-desk':       { step: 10, mode: 'active', staff: true },
+            // The Lecture Hall's lectern (DEVPLAN item 88): the proctor's desk, where he preps
+            // while an exam's clock runs
+            'lectern':            { step: 10, mode: 'active', staff: true },
+            // Stats 101's (design/other-courses.md §2, §5), types of their own so CS 101's tasks never
+            // land at them (provisional names): Nair's seminar table, the student's side and hers, as
+            // office-desk and faculty-desk are Marriott's; her tray, as his hand-in box; and the
+            // library's reserves shelf, each other course's one book, as a chapter's shelf
+            'stats-office-desk':  { step: 0,  mode: 'submit' },
+            'stats-faculty-desk': { step: 10, mode: 'active', staff: true },
+            'stats-hand-in-box':  { step: 0,  mode: 'submit' },
+            'library-reserves':   { step: 0,  mode: 'submit' },
         },
         JUDGE: { ON_TIME: 2, LATE: 1, MISSED: -2, TARGET: 1, MIN: 0, BELOW: -1 },
+        // (90c; design/friendship.md §1, the ceiling) favor stays within ±FAVOR_BOUND for every pair,
+        // 5 shows: one clamp, in WorldState.shiftFavor. So a run of no's fades a friend at the top,
+        // and no bank outlasts a run of misses
+        FAVOR_BOUND: 5 * FRIEND_SHOW,
+    },
+
+    // The one printer, in the CS Lab, whichever course's work it prints (entities/pilot.js queuePrint,
+    // systems/pilot.js print): one queue, first in first out, while its building is open; the jobs
+    // ahead of yours are the lab's own use (params.LAB_USE), while it's open
+    PRINTER: {
+        ROOM:    'print-tray',          // its pickup tray's station (the CS Lab's, in its front corner)
+        JOB_MIN: 5,                     // minutes it takes over a job
+        JAM:     10,                    // 1 in JAM jobs printed jams it (others' included: a seeded draw; 0 never)
+        PANEL:   'printer-panel',       // the printer's own station, where it's fixed (its side panel)
+        PAGES:   5,                     // sheets each job printed takes from its tray (the printer's `paper` item)
+        TRAY:    80,                    // sheets a full tray holds: what loading paper sets it to (and a new game's)
+    },
+
+    // Faults (DEVPLAN item 73; design/lab-aide.md §2; entities/faults.js): a fault stops a station
+    // until someone fixes it. It's the post's work, its fix listed for whoever's on a shift of the
+    // post (serverNow), and someone it stops asks (an order: params.ORDERS), waiting at the station
+    // it `waits` at (a light asker's body: params.ASKERS.WAIT). By kind: the fix's
+    // label and its station (its step, `step` minutes, one success), and the words (CONTENT §3):
+    // the toast on your shift ({asker}, a first name), with nobody waiting, the order's row while
+    // its asker waits unseen ({left}, minutes of patience), the asker's line, and the chips the
+    // stations it stops (`shows`, besides its own) show off the fix: someone else on ({who}), you,
+    // someone due not in yet, nobody on ({when}, {who}: the next), the next being you. A kind's
+    // `queue`: whoever's job heads the printer's queue is who it stops; else whoever's run it ended.
+    // Its fix needs `skill` at `difficulty` where it names one (steps until one succeeds), else it's
+    // one step. A computer's {n} is its place in LAB_USE.COMPUTERS, from 1
+    FAULTS: {
+        jam: { label: 'Clear the jam', station: 'printer-panel', step: 10, shows: ['print-tray'], waits: 'print-tray', queue: true,
+               toast: "The printer's jammed. {asker}'s printout is stuck.", alone: "The printer's jammed.",
+               row: 'Clear the jam · {left} min', line: 'The printer ate my printout.',
+               chips: { on: 'Jammed. {who} will get to it.', yours: "Jammed. It's yours to clear.", due: "Jammed till {who}'s in.",
+                        off: "Jammed till {when}, when {who}'s on.", offYours: 'Jammed till {when}, your shift.' } },
+        // (DEVPLAN 73c) the tray out: a job printed with fewer than PRINTER.PAGES left after it
+        paper: { label: 'Load paper', station: 'printer-panel', step: 5, shows: ['print-tray'], waits: 'print-tray', queue: true,
+               toast: "The printer's out of paper. {asker}'s printout is waiting.", alone: "The printer's out of paper.",
+               row: 'Load paper · {left} min', line: 'Is there more paper somewhere?',
+               chips: { on: 'Out of paper. {who} will get to it.', yours: "Out of paper. It's yours to load.", due: "Out of paper till {who}'s in.",
+                        off: "Out of paper till {when}, when {who}'s on.", offYours: 'Out of paper till {when}, your shift.' } },
+        // (DEVPLAN 73c) a lab computer breaking: 1 in `wear` an hour it's on (the lab open), by the clock
+        computer: { label: 'Fix computer {n}', station: 'computer-lab', step: 10, skill: 'coding', difficulty: 25, wear: 24,   // (73e: 17 → 24)
+               toast: "Computer {n}'s down. {asker} was on it.", alone: "Computer {n}'s down.",
+               row: 'Fix computer {n} · {left} min', line: 'It just froze on me. Can you look?',
+               chips: { on: 'Out of order. {who} will get to it.', yours: "Out of order. It's yours to fix.", due: "Out of order till {who}'s in.",
+                        off: "Out of order till {when}, when {who}'s on.", offYours: 'Out of order till {when}, your shift.' } },
+    },
+
+    // The lab's own use (DEVPLAN 73b; design/lab-aide.md §2.1; entities/labuse.js): while the CS Lab's
+    // post (POST) has a server, other students (light askers: params.ASKERS) print, PRINTS an hour,
+    // and bring a machine question to its DESK, ASKS an hour, at its room's USUAL crowd, scaled by
+    // the crowd now (params.CROWD.ROOMS). Their jobs are `job:<PRINT>`; a question is answered on
+    // SKILL at LEVEL points a level of its difficulty, STEP-minute steps until one succeeds. KEYS:
+    // what's drawn (clockDraw), one number each
+    LAB_USE: {
+        POST: 'cs-lab', ROOM: 'CS Lab', DESK: 'aide-desk', USUAL: 3, PRINTS: 1.5, ASKS: 0.1, FULL: 2,   // (73e: ASKS 0.25 → 0.1; FULL: the crowd's scale stops at FULL × USUAL)
+        PRINT: 'lab-print', SKILL: 'coding', LEVEL: 25, STEP: 10,
+        KEYS: { print: 7301, ask: 7303, which: 7305, wear: 7307 },      // (wear: one each computer from it)
+        COMPUTERS: ['computer-lab', 'computer-lab-2', 'computer-lab-3'],  // the lab's computers, numbered from 1 (FAULTS.computer)
+        // the machine questions (CONTENT §3): the asker's line, its difficulty in levels. (Sam
+        // resetting passwords, and the password's waiting for him, is CONTENT's proposal, not built)
+        QUESTIONS: [
+            { line: 'I forgot my password.', level: 0 },
+            { line: 'It says the disk is full.', level: 0 },
+            { line: "My floppy won't read.", level: 1 },
+            { line: 'Where did my file go?', level: 1 },
+            { line: 'My printout never came out.', level: 1 },
+            { line: "It won't compile and I don't know what it means.", level: 2 },
+        ],
+        // its words (stand-ins: CONTENT has a line for each question, none for the order): the
+        // order's label and row ({left}: patience), and its toast on your shift ({line}: its question)
+        WORDS: { label: 'Answer {asker}', row: 'Answer {asker} · {left} min', toast: '{asker} is at your desk: "{line}"' },
+        // (DEVPLAN 73d) help (design/lab-aide.md §2): a student stuck at one of the lab's computers
+        // (`at`, their task out of reach: zoneOf) asks whoever's on, and you can ask too. Its words
+        // (CONTENT §3): the order's label and row ({n} the computer's number), its toast on your
+        // shift, the asker's line while they wait, the server's (`says`) as a help starts, your
+        // ask ({server}: whoever's on); `entry`, the work list's for your asks, is a stand-in
+        HELP: { at: 'computer-lab', label: 'Help {asker} (computer {n})', row: 'Help {asker} (computer {n}) · {left} min',
+                toast: "{asker}'s hand is up, computer {n}.", line: 'Can you help me with my assignment?',
+                says: "I won't write it for you. But I can tell you what it means.", ask: 'Ask {server} for help', entry: 'Lab help' },
+        // (73d, Chris 12-29) a hand up for a found bug: an NPC raises it where its Debug reads one of
+        // `zones` (where asking pays); its words as help's ({problem}: the problem's name; CONTENT
+        // §3). The server's `fixed` on the step that fixes it (a hand up's at a desk too), and
+        // `stuck` as SERVE runs out on a help or a bug not known (serverSays)
+        BUG: { zones: ['stretch', 'reach'], label: "Fix {asker}'s bug (computer {n})", row: "Fix {asker}'s bug (computer {n}) · {left} min",
+               toast: "{asker}'s hand is up, computer {n}: a bug.", line: "I found the bug. I just can't fix it.",
+               says: 'Show me the error.', ask: 'Ask {server} about a bug ({problem})',
+               fixed: 'Oh, I know this one. Look, there.', stuck: "This one's got me. Try office hours." },
+        // (73e, design/lab-aide.md §2.2) the lab's other students raise hands too: its day cut into
+        // BLOCK-minute blocks from FROM o'clock, two drawn a block (KEYS: at, two apart, its asker the
+        // next; kind, level, desk), each at a minute in its first BLOCK − LAST, the second only in a
+        // full lab; at one of DESKS (stations of type AT beside a crowd chair: its asker sits there,
+        // ASKERS.WAIT), a light asker stuck on help or a bug (KINDS, `o.hand`) at the week's level
+        // plus one of SPREAD (`o.d`). Its words (CONTENT §3, "Orders on shift"); `unknown`, the
+        // toast as the server gives up on one, SERVE run out
+        DESKS: ['lab-desk-1', 'lab-desk-2', 'lab-desk-3', 'lab-desk-4'],
+        HANDS: { FROM: 9, BLOCK: 240, LAST: 30, SPREAD: [-15, 0, 15, 40, 65], AT: 'lab-desk', KINDS: ['help', 'bug'],
+                 KEYS: { at: 7309, kind: 7314, level: 7316, desk: 7318 },
+                 help: { label: 'Help {asker} (desk {n})', row: 'Help {asker} (desk {n}) · {left} min', toast: "{asker}'s hand is up, desk {n}.",
+                         line: 'Can you help me with my assignment?', says: "I won't write it for you. But I can tell you what it means." },
+                 bug: { label: "Fix {asker}'s bug (desk {n})", row: "Fix {asker}'s bug (desk {n}) · {left} min", toast: "{asker}'s hand is up, desk {n}: a bug.",
+                        line: "I've got a bug and I can't see it.", says: 'Show me the error.' },
+                 unknown: '{asker} packs up: "Thanks for looking, anyway."' },
+    },
+
+    // Light askers (DEVPLAN 73b; entities/askers.js): someone by seed who asks and waits, `light:<n>`,
+    // n a crowd roster seed. NAMES: their first names, by n (stand-ins, for the content writer). WAIT:
+    // where one waits at a station (by id) for an order there, a point and the way they face (a
+    // sheet row: 0 south, 2 east, 4 north, 6 west): in the aisle beside the desk's chair, and at
+    // the tray's west edge, facing the printer; at the café's counter, `line`: the places in the
+    // crowd's line there (crowdLine), LINE of them (71a); at a lab desk, its `chair` (73e)
+    ASKERS: {
+        NAMES: ['Amy', 'Brian', 'Carlos', 'Erin', 'Greg', 'Holly', 'Jason', 'Kim', 'Luis', 'Megan',
+                'Nate', 'Lisa', 'Ryan', 'Sara', 'Tony', 'Wendy', 'Derek', 'Mai', 'Josh', 'Rachel'],
+        WAIT: { 'aide-desk': { x: 46 * 64 + 32, y: 61 * 64 + 40, row: 2 }, 'print-tray': { x: 49 * 64 + 8, y: 61 * 64 + 40, row: 2 },
+                'cafe-counter': { line: true },
+                // (73e) at a lab desk, seated in its `chair` (a cell), typing as the crowd sits (askerChair)
+                'lab-desk-1': { chair: [41, 59] }, 'lab-desk-2': { chair: [47, 59] }, 'lab-desk-3': { chair: [43, 61] }, 'lab-desk-4': { chair: [44, 61] },
+                // (71b) at a café table, seated in one of its drawn chairs (askerTableSeats)
+                ...Object.fromEntries(CAFE_TABLES.map(id => [id, { table: true }])) },
+        LINE: 8,
+    },
+
+    // The café's orders (DEVPLAN 71a; design/lab-aide.md §6; entities/cafe.js): while its post has a
+    // server, its crowd's light askers order at the counter (AT): PER_PERSON an hour for each
+    // person in it, PER_LINE for each in its morning line (crowdRoomCount), by the day's running
+    // tally (71b, cafeHalf: KEYS.order the minutes and askers, KEYS.day the day's fraction), and on
+    // your shift (POST) a passer-by an hour the tally left empty (cafeFloor: KEYS.floor). Each is a coffee (its `drink`, an index into DRINKS: an item's extras are whole), made in one STEP-minute step at its server's place, no
+    // skill; missed, its kind's cost (ORDERS.KINDS.coffee: not the lab's, the lead 12-30); its words (CONTENT §3):
+    // the order's label and row ({left}: patience),
+    // its toast on your shift, and its spoken lines (sayOver)
+    CAFE: {
+        ROOM: 'Campus Cafe', AT: 'cafe-counter', DRINKS: ['coffee'], STEP: 5, PER_PERSON: 1, PER_LINE: 2,
+        POST: 'cafe', KEYS: { order: 7401, day: 7410, floor: 7412, table: 7414, say: 7460 },
+        TABLES: CAFE_TABLES,             // (71b) where an order for here is asked and brought (cafeTableFor)
+        ASKER_WEIGHT: 2,                // (71c) a named asker judges a missed one at this weight (lightStakes): a professor's, −2 (ORDERS.KINDS.coffee)
+        // (71c; design/lab-aide.md §6.5) the professors' coffee: on its `days`, each of `who` comes to
+        // their seat at the communal table (`at`, one of CAFE_COMMUNAL) from their `from` till `to`
+        // (game minutes since 6:00), a gig of theirs in `pose` (coffeeGigs), and once there orders a
+        // coffee for here at it, saying their `asks` (askForCoffee: stand-ins, the writer's)
+        COFFEE: { days: ['tue'], to: 150, pose: 'sit',
+                  who: { 'Dr. Marriott': { from: 90, at: 'cafe-communal-1', asks: "The usual, Dani. We're at the long table." },
+                         'Dr. Nair':     { from: 90, at: 'cafe-communal-3', asks: 'Coffee, black, please. No hurry.' },
+                         'Dr. Chebib':   { from: 120, at: 'cafe-communal-2', asks: "Surprise me. Something I haven't had." } } },   // (the artist's sketch: Marriott, Chebib, Nair, west to east)
+        WORDS: { label: "Make {asker}'s coffee", row: "Make {asker}'s coffee · {left} min", toast: "{asker}'s at the counter.",
+                 // (71b) for here: its toast, its second step's name (no clock: SERVE runs), and a made
+                 // coffee of yours whose asker left (judgeOrder's SERVE end)
+                 toastHere: "{asker}'s at a table.", bring: "Bring {asker}'s coffee", poured: "{asker} left. Their coffee's poured out.",
+                 // spoken, over whoever says them, each one by the order's seed (KEYS.say and on): the
+                 // asker's as their body comes (askerLineOf); the server's as the coffee goes across,
+                 // at Make's success to go, at Bring for here, with one of its own each way; for here
+                 // the asker's thanks after it (coffeeOrderOf)
+                 asks: ['Just a coffee, please.', "Coffee. The biggest you've got.", "Drip's fine. Whatever's fresh.", 'Coffee, black. Thanks.',
+                        'One coffee. Room for cream.', "Coffee, please. I've been up since five.",
+                        "I don't know what half that board means. Coffee?", "Is that pot fresh? Never mind, I'll take it."],
+                 handOver: ['Here you go.', "One coffee. Careful, it's hot.", 'Have a good one.', "That's you. Enjoy.",
+                            'One coffee. Good luck out there.', "Fresh pot, too. You're welcome."],
+                 toGo: 'Hot one. Lids are by the door.', forHere: "Mug's hot. Wave if you want a refill.",
+                 thanks: ['Thanks. I needed that.', 'Oh, perfect.', 'Lifesaver.', 'Ah. Now I can think.', 'Smells right. Thank you.'] },
+        // (the lead, 12-31) a coffee for here is a mug on the two-top in front of its asker once it's
+        // brought (mugOf): one of the two in its image (each at `at`, w by h art px), centred on the
+        // table's top, its bottom row `down` art rows below the top's first (tableSeats' `table`),
+        // `side` art px toward its sitter (two served at one table, two mugs), drawn over the top;
+        // at the communal table, a professor's at their seat's `mug` (71c), behind them
+        MUG: { image: 'sprites/props/cafe_mug.png', at: [[0, 0], [6, 0]], w: 6, h: 8, down: 4, side: 5 },
     },
 
     // Courses on the core (entities/courses.js, systems/courses.js; DEVPLAN item 61). A course is
@@ -544,182 +827,226 @@ const params = {
         HW_WEIGHT:       2,        // ... judging a homework
         HANDOUT:         3,        // a handout's quality: the instructor's teaching
         ATTEND_MISSABLE: 10,       // lecture minutes you can miss and still count as attending
+        // sat down after them, at a lecture (PilotSystem.lecture): the toast, with `examples` while one
+        // is still to come; and a homework's line while you've not got its handout (codeRows),
+        // `needs`: its instructor's `at` (CONTENT §1)
+        LATE: { toast: 'too late to count, no handout', examples: ' \u00b7 the examples still go in your notes', needs: 'Needs the handout', at: 'office hours' },
         EXAM_MINUTES:    50,
         HW_LEVEL:   [25, 25, 50, 50, 75],  // homework difficulty in points by week (week 1 first; the last holds after)
         EXAM_LEVEL: [25, 25, 50, 50],      // exam difficulty in points by week (item 61's courses, until 76–78)
     },
 
-    // The CS 101 pilot week (DEVPLAN item 66; design/systems-core.md, "A week of CS 101" and "Make
-    // → check → fix"; entities/pilot.js, systems/pilot.js). CS 101 runs this way every week of the
-    // quarter; the other courses keep item 61's. Every value is a default, not a settled number.
-    // Kinds are numbered from 1 into KINDS. Times are game minutes; a day's minute counts from 6:00
-    PILOT: {
-        COURSE: 'cs-101',
-        KINDS: ['variables', 'conditionals', 'loops', 'functions'],
-        // by week (week 1 first; the last holds after), then lecture day (Mon, Wed): the kinds it
-        // covers, one new kind a week (DEVPLAN item 75; CONTENT §1). Example i of a lecture is on
-        // kinds[i % kinds.length], so the order is the board's
-        LECTURE_KINDS: [{ 2: [1], 4: [1, 2] }, { 2: [2], 4: [2, 3] }, { 2: [3], 4: [3, 2] }, { 2: [4], 4: [1, 2, 3, 4] }],
-        EXAMPLES_PER_LECTURE: 4,
-        EXAMPLE_WINDOW: { base: 3, perLevel: 1 },       // an example's minutes up: base + per level of the instructor's teaching
-        INSTRUCTOR_LEVEL: { 'Dr. Marriott': 2 },        // teaching levels, until NPCs carry XP (item 65)
-        // Every source offers difficulties around its week's level, L = CHUNK × the week (DEVPLAN
-        // item 80, "Spread"), in points: offsets from L, in order (the examples in board order; the
-        // homework's easier, core and harder problems), or a range drawn from evenly (the Friday
-        // exam's and the practice exam's questions), or the final's own range. Defaults, tentative
-        SPREAD: { examples: [-15, -5, 5, 15], tutoring: [0], homework: [-15, 0, 15], exam: [-25, 25], final: [50, 100] },
-        BOARD: 'classroom-board',                       // the lecture's board: its examples run while the instructor is at it
-        ATTEND_EARLY: 60,                               // minutes before a lecture its line (sit at a desk by start + ATTEND_MISSABLE) is on the work list
-        NOTES: { min: 1, target: 3, max: 24 },          // the marks of your notes on a kind: they keep growing all quarter
-        EXAM_QUESTIONS: 6,
-        EXAM_MIN: 50,
-        QUESTION_STEP: 5,                               // a question's step, in minutes, wherever it's worked (its own, not the desk's)
-        // The final: in the quarter's finals week, on `day` from `startMinute` for `minutes`, its
-        // `questions` dealt evenly over every kind lectured (item 61's judging decides what it counts
-        // for). That week has no lectures, homework or practice exam; office hours offer tutoring
-        FINAL: { weekType: 'finals', day: 2, startMinute: 3 * 60, minutes: 120, questions: 12 },
-        QUESTION_POINTS: [1, 2],                        // a question's points (its max quality), drawn in this range
-        PRACTICE_FROM: ['wednesday', 'office-hours'],   // where the practice exam comes from
-        PRACTICE_AT: ['dorm-desk', 'reading-table'],    // where it's worked
-        READ_LEVEL: 0,                                  // a textbook chapter's difficulty: the first task met, at your level
-        BUGS: { base: 15, perChunk: 10, perQuality: 2, floor: 3 },   // in tenths of a bug: the mean is base + perChunk × chunks above you (continuous, rounded down) − perQuality × the writing's quality, at least floor
-        HOME_PC: false,                                 // test runs at home too (else only on the lab's machines)
-        PAPER_AT: ['reading-table'],                    // debugging on paper, with a printout
-        PRINT_FROM: ['computer-lab', 'library-terminal'],
-        PRINT_ROOM: 'print-tray',                       // the printer's station (the CS Lab's, in its front corner)
-        PRINT_JOB_MIN: 5,                               // minutes the printer takes over a job
-        PRINT_TRAFFIC: { max: 3 },                      // other people's jobs ahead of yours: a seeded draw, 0..max
-        COPIES: 2,                                      // the library's copies of each chapter's book
-        LOAN_DAYS: 1,                                   // a library loan is due back this many days after you take it
-        // a used textbook (shop 'textbook-used'): a 1-in-`chance` (seeded by the copy) it carries a
-        // former owner's margin notes on a `kinds` range of chapters, each of `quality` in range
-        MARGIN_NOTES: { chance: 2, kinds: [1, 2], quality: [1, 2], by: 'a former student' },
-        OWNED_BOOK: 'textbook',                         // the textbook you buy (used or new): reads every chapter, never due
-        BORROW_TRAFFIC: { chance: 3, days: 1 },         // each morning, a 1-in-chance a borrower takes a copy, for days
-        SUBMIT_NEEDS_PRINTOUT: true,
-        BUG_COST: 1,                                    // judged quality lost per hidden bug
-        HW_DUE: { day: 6, minute: 11 * 60 },            // Friday 17:00
-        HW_WEIGHT: 3,                                   // Marriott's weight judging the assignment
-        OFFICE_HOURS: [{ day: 3, from: 8 * 60, to: 10 * 60 }, { day: 5, from: 8 * 60, to: 10 * 60 }],   // Tue, Thu 14:00–16:00
-        EXTENSION_FAVOR: 2,
-        EXTENSION_DAYS: 2,
-        START_FAVOR: 2,
 
-        // The words, CONTENT §1 (4c1abda). Each worked example's board title, by week (the last
-        // holds after), lecture day, and example number
-        EXAMPLES: [
-            { 2: ['cups = 2 — a box called cups, with a 2 in it', 'cups = cups + 1 — take what\'s in cups, add one, put it back',
-                  'a = 3; b = a; a = 5 — so what\'s in b?', 'Swap two cups of coffee: t = a; a = b; b = t — you need a third cup'],
-              4: ['hour = 14 — the clock is a variable too', 'if (hour >= 7 && hour < 20) — is the café open?',
-                  'price = 2; paid = 5; change = paid - price', 'if (paid >= price) — can you buy the coffee?'] },
-            { 2: ['if (year % 4 == 0) — every four years…', '…except centuries: year % 100 != 0',
-                  '…except every four hundred: so 2000 is a leap year', 'else if: score → A, B, C'],
-              4: ['if (temp < 68) heat = ON', 'while (temp < 68) temp = temp + 1 — the heater, a degree at a time',
-                  'and if it overshoots? if (temp > 72) heat = OFF', 'count down: for (n = 10; n > 0; n--)'] },
-            { 2: ['for (i = 1; i <= 100; i++) total = total + i', 'Check it another way: 100 × 101 / 2 = 5050, same as the loop?',
-                  'a ball dropped from 10 feet bounces back half as high: while (h > 1) — how many bounces?',
-                  'while (i < 10) with no i++ — the loop that never stops'],
-              4: ['the light, forever: while (1)', 'if (color == GREEN) … else if (color == YELLOW) …',
-                  'run it for an hour, one tick a second: for (t = 0; t < 3600; t++)', 'count the reds: if (color == RED) reds++'] },
-            { 2: ['max(a, b) — the bigger of two', 'isLeapYear(year) — week 2\'s ifs, with a name on them',
-                  'square(square(2)) — calls inside calls', 'x inside f() stays in f()'],
-              4: ['a cell is a variable: alive or dead', 'the rules: live + 2 or 3 neighbors → lives; dead + 3 → born; else dead',
-                  'generation after generation', 'neighbors(row, col)'] },
-        ],
-        // The course grade (item 80): the shares of the homework (each one's quality over its target,
-        // at most 1; one not handed in, 0), the Friday exams and the final, in percent (Chris 12-09)
-        GRADE: { homework: 40, exams: 20, final: 40 },
-        // The week's programming assignment (by week): three problems, one to write and hand in
-        // (SPREAD.homework, in PROBLEM_NAMES' order), each its title and the handout's prompt (CONTENT
-        // §1, 11685dc). The core's is the week's own; one with none of its own shows the core's
-        PROBLEM_NAMES: ['easier', 'core', 'harder'],
-        HOMEWORK: [
-            { title: 'Making Change', prompt: 'Given a price and what the customer paid, print the change in quarters, dimes, nickels and pennies. Use / and %. 87 cents back from a dollar is 3 quarters, 1 dime, 0 nickels and 2 pennies.',
-              easier: { title: 'Fahrenheit to Celsius', prompt: 'Read a temperature in Fahrenheit and print it in whole degrees Celsius: C = (F − 32) × 5 / 9. 50 is 10, and 100 is 37, because / drops the fraction.' },
-              harder: { title: 'The Register', prompt: 'Read three prices in cents, add 8% tax to the total, rounded to the nearest cent, and print the change from a twenty in tens, fives, ones, quarters, dimes, nickels and pennies. $2.49, $3.75 and $1.10 come to $7.93, and the change is a ten, two ones, a nickel and two pennies.' } },
-            { title: 'Leap Years', prompt: "Read a year, and print whether it's a leap year. Test it on 1900, 1996, 1999 and 2000. Get 2000 right.",
-              easier: { title: 'Letter Grades', prompt: 'Read a score out of 100 and print its letter: A for 90 and up, B for 80, C for 70, D for 60, F below that. Test it on 89, 90 and 59.' },
-              harder: { title: 'Is It a Date?', prompt: "Read a month, a day and a year, and print whether it's a real date. February 29 was one in 1996 and wasn't in 1900. Month 13 and April 31 never are." } },
-            { title: 'Doubling Your Debt', prompt: 'You owe $500 on a credit card at 1.5% a month, and pay nothing. Print what you owe each month until it reaches $1,000. How many months does it take?',
-              easier: { title: 'The Rent Jar', prompt: "Put $25 in a jar every week. Print what's in it each week until it reaches $400. How many weeks does it take?" },
-              harder: { title: 'Paying It Off', prompt: "You owe $500 on a credit card at 1.5% a month, and you pay $20 a month. Print what you owe after each payment until it's paid. How many months, and how much did you pay in all?" } },
-            { title: 'A Month on One Page', prompt: 'Write isLeapYear(year) and daysInMonth(month, year), and use them to print a month as a calendar, given the weekday it starts on.',
-              easier: { title: 'Making Change, Again', prompt: 'Write coins(cents, size), which returns how many coins of that size fit, and use it to redo Making Change. The remainder is still yours to work out.' },
-              harder: { title: 'Any Month, Any Year', prompt: "Write dayOfWeek(month, day, year) by counting days from January 1, 1901, a Tuesday. Use it with isLeapYear and daysInMonth to print any month from 1901 on, laid out as the core's is. September 1996 starts on a Sunday." } },
-        ],
-        // A question's stem, by kind and the week it's drawn for (week 1 first; the last holds after,
-        // and the final's is the last): two a week, one drawn with the question (seeded by it)
-        STEMS: {
-            variables: [["x = 4; y = x + 2; x = 10. What's y?", 'Swap a and b. You may use one more variable.'],
-                        ['a = 7; b = 2. What are a / b and a % b?', "n = 5; n = n * 2; n = n - 3; n = n % 4. What's n?"],
-                        ['Swap a and b without a third variable.', "x = 7; x = x / 2 * 2. What's x, and why isn't it 7?"]],
-            conditionals: [["Print 'ok' if age is 21 or over.", 'x = 0. Which branch runs: if (x > 0) … else if (x < 0) … else …?'],
-                           ['Is 1900 a leap year? Write the test.', 'Rewrite these two nested ifs as one condition.'],
-                           ['Write the whole leap-year test as one condition.', 'if (x > 5 || x < 10) is always true. Fix what the writer meant.']],
-            loops: [['How many times does for (i = 0; i < 10; i++) run?', 'Print the numbers 1 to 20.'],
-                    ['Add up the even numbers from 2 to 100.', 'This loop never stops. Fix it.'],
-                    ['How many times does for (i = 1; i < 100; i = i * 2) run?', 'Print the times table from 1 × 1 to 9 × 9.']],
-            functions: [['Write a function that returns the larger of two numbers.', 'What does square(square(2)) return?'],
-                        ['Write daysInMonth(month, year).', 'x = 1, then f() sets its own x = 5. What does printing x show afterward?'],
-                        ['Write isPrime(n), and use it to print the primes under 50.', "f(0) returns 0, and f(n) returns n + f(n - 1). What's f(4)?"]],
-        },
-        // The instructor's lines: at the board through an exam and the final (ambient, while they
-        // proctor it), handing out the practice exam (a toast), and while you're tutored on a kind
-        LINES: {
-            exam: "All right. Six questions, fifty minutes. You don't have to do them in order. Do the ones you know first, so you're not stuck on one at the end.",
-            final: "All right, last one. Twelve questions, two hours. It's everything, so if you skipped a week, you'll probably find out which one.",
-            practice: "All right, so this is a practice exam. It doesn't count, and what you get right goes into your notes.",
-            tutor: {
-                variables: "So a variable holds one thing. Put a new thing in, and the old one's gone. Okay? Let's try one.",
-                conditionals: "Let's say the café opens at 7. So at 6:59 it's closed, and at 7:00 it's open. Where does the line go? Well, right at 7, so it's >=. That's probably where your bug is.",
-                loops: 'So every loop needs sort of three things. Where it starts, when it stops, and how it gets from one to the next. Forget the third one and it never stops.',
-                functions: 'So a function is sort of a few lines with a name on them. The second time you need them, you just say the name.',
-            },
-        },
+    // Jobs, by id (DEVPLAN items 62a and 73; design/systems-core.md, "The first job";
+    // design/lab-aide.md; entities/job.js, systems/job.js): the café barista and the CS Lab aide. A
+    // job is a container whose windows are the shifts its manager assigns, each shift a child judged
+    // at its end by the manager. Times are game minutes, a day's counted from 6:00. Each has every
+    // job's terms (JOB_TERMS, the café's) and says what's its own: its MANAGER; where a shift is
+    // worked, its STATION (the café's bar: a passive task there), or the post whose presence its
+    // shifts are, its POST (the aide's, the CS Lab's: design/lab-aide.md §1; its STATION then where
+    // the shift's line points); its COUNTER, where you ask, block, drop and quit (the café's, its
+    // shop panel; the aide's, Sam's desk, ASKED of him there: an order he sees); its BOARD and
+    // NOTICE, the posting; when it's hiring, from its HOOK (a time) or to whoever passes its SKILL
+    // (a state test); the manager's HOOK_LINE (by the course you take, where it says); its SLOTS,
+    // the times a shift can be ({ day: Sun = 1, from, to }); its PAY, a full shift's in dollars,
+    // prorated by the time worked; and its WORDS (CONTENT §3, "CS Lab — Lab Aide": the café's, with
+    // the lab's swapped in)
+    JOBS: {
+        // (71a, design/lab-aide.md §6) a shift is presence of the café's post, worked beside Dani,
+        // its work the café's orders (params.CAFE)
+        cafe: { ...JOB_TERMS, ID: 'cafe', LABEL: 'Café barista', MANAGER: 'Dani Reyes',
+            POST: 'cafe', STATION: 'cafe-bar', COUNTER: 'cafe-counter', BOARD: 'cafe-board',
+            // Tue and Thu 16:00-20:00, Sat and Sun 8:00-12:00
+            SLOTS: [{ day: 3, from: 600, to: 840 }, { day: 5, from: 600, to: 840 },
+                    { day: 7, from: 120, to: 360 }, { day: 1, from: 120, to: 360 }],
+            HOOK: { week: 1, day: 4, minute: 0 },           // from Wednesday 6:00 of week 1, the café is hiring
+            HOOK_LINE: "We're short-staffed. Ask at the counter if you want shifts.",
+            NOTICE: ['HELP WANTED — Campus Café', 'Barista shifts, afternoons and weekend mornings. $30 a shift.',
+                     'Ask Dani at the counter.'],
+            PAY: 30,
+            WORDS: { kind: 'Barista', shift: 'Café shift', place: 'the café bar', work: 'Work the café bar', ask: 'Ask about shifts',
+                     notHiring: "The café isn't hiring that you know of", schedule: "Café schedule's up", hired: 'Hired at the café.',
+                     letGo: '{boss} has let you go from the café', quit: 'You quit the café',
+                     // arriving for a shift ({to} its end; CONTENT §3, "The shift as item 71 builds it")
+                     takeOver: "Dani hands you an apron. The bar's yours till {to}.", switchOn: "You get the pot on. The café's yours till {to}." } },
+        // design/lab-aide.md §1: the lab's closed hours that homework needs, each starting where
+        // Sam's shift ends (Mon-Thu 17:00-21:00, Fri 13:00-17:00); open to CS at week 2's level
+        // (AIDE_CS: weekLevel(2)); Sam's line once you pass it and don't hold the job
+        'cs-aide': { ...JOB_TERMS, ID: 'cs-aide', LABEL: 'CS Lab aide', MANAGER: 'Sam Park',
+            POST: 'cs-lab', STATION: 'aide-desk', COUNTER: 'aide-desk', ASKED: true, BOARD: 'cs-board',
+            SKILL: { skill: 'cs', min: 50 },
+            SLOTS: [{ day: 2, from: 660, to: 900 }, { day: 3, from: 660, to: 900 }, { day: 4, from: 660, to: 900 },
+                    { day: 5, from: 660, to: 900 }, { day: 6, from: 420, to: 660 }],
+            HOOK_LINE: { 'cs-101': "You're in 101, right? I need an aide for after hours. Ask me.",
+                         else: "You can code, right? I need an aide for after hours. Ask me." },
+            NOTICE: ['CS LAB AIDE', 'Keep the lab open after hours. $35 a shift.', 'Some programming required.', 'Ask Sam Park in the lab.'],
+            PAY: 35,
+            WORDS: { kind: 'Lab aide', shift: 'Lab shift', place: 'the CS Lab', work: 'Keep the lab open', ask: 'Ask about the aide job',
+                     notHiring: "The lab isn't hiring that you know of", tooEarly: 'Not till you know more CS',
+                     schedule: "Lab schedule's up", hired: 'Hired at the CS Lab.', letGo: '{boss} has let you go from the lab',
+                     quit: 'You quit the lab',
+                     // (a stand-in: CONTENT has no line for asking outside his hours)
+                     notOn: "{boss}'s not on. Ask him in the lab's hours.",
+                     // while your ask waits and he's with nobody (CONTENT §3, "Asking")
+                     wait: "{boss}'s finishing something. Hang on.",
+                     // arriving for a shift (CONTENT §3, "Opening"): {to} its end
+                     takeOver: 'You take over the CS Lab till {to}.',
+                     switchOn: "You switch on the lab's machines. The CS Lab is open till {to}.",
+                     // the manager's word at the handover on your first shifts, in turn: said if
+                     // he's there, else a note on the desk
+                     handover: ["They'll want you to fix their code. Explain the error. Don't type it.",
+                                'Thursday nights are bad. Friday before five is worse.',
+                                "Somebody always leaves a floppy in a drive. Keep it somewhere safe; they'll be back for it.",
+                                'Printer jams, open the side panel. Don\'t pull. Never pull.'],
+                     said: '"{word}" — {boss}', note: 'Note from {boss}: {word}' } },
+        // (90a; design/friendship.md §2-§3) karaoke with Jordan at the Ballast, Sundays 19:00-22:00,
+        // a night of friends on the job's machinery (entities/nights.js): a shift is presence of the
+        // night's POST (staffed by nobody: its room and the stations it serves), judged at its close
+        // by the inviter, its MANAGER, at SHIFT_WEIGHT: there +4, part of it +2, a yes and not there
+        // −4 (a show, FRIEND_SHOW). Nobody's hired and nothing's drawn (no HOOK_LINE, no DRAW_AT): a
+        // yes to his ASK assigns the night, and so does turning up; "Can't make it" is its drop. No
+        // pay, and no floor: nobody is let go from a friendship. Every Sunday of the quarter (WEEKS):
+        // he goes whatever you answer
+        karaoke: { ...JOB_TERMS, ID: 'karaoke', LABEL: 'Karaoke with Jordan', MANAGER: 'Jordan Burman',
+            POST: 'ballast-nights', STATION: 'pub-table',
+            SLOTS: [{ day: 1, from: 780, to: 960 }], WEEKS: ['active', 'finals', 'break'],
+            DRAW_AT: null, PAY: 0, FLOOR: -Infinity,
+            DROP_FAVOR: -FRIEND_SHOW / 2,                   // "Can't make it after all", before he heads out
+            DECLINE_FAVOR: -FRIEND_SHOW / 4,                // a no, or his ask lapsed unanswered; 0 when a window you hold is why
+            MEET_FAVOR: FRIEND_SHOW / 2,                    // (90b, §4) an introduction answered: the newcomer's, to start
+            // the ask (§2): up from its weekday and minute the week before (Thursday 6:00), the first
+            // night's from your registration, until he heads out, `until` minutes into the night's
+            // day (18:45); asked the first time he's in reach (his line, or talking to him)
+            ASK: { day: 5, minute: 0, until: 765 },
+            // who's there (§3): a gig each, at a station for the night, in `pose`: Jordan in the
+            // booth, a side of its table (the chairs of the station's table: workSeat); Sam and
+            // Dmitri standing at the bar's west end, either side of the door's lane (90b); Finn's at
+            // the bar is his own work spot
+            CAST: { 'Jordan Burman': { at: 'pub-table', pose: 'sit' }, 'Sam Park': { at: 'ballast-sam', pose: 'idle' },
+                    'Dmitri Volkov': { at: 'ballast-dmitri', pose: 'idle' } },
+            // (90b, §3) the regulars: each there who has met you by the close judges the night at
+            // REGULAR_WEIGHT (+2 there, +1 part of it), only if you came; Jordan introduces them in
+            // this order
+            REGULARS: ['Finn Larsen', 'Sam Park', 'Dmitri Volkov'], REGULAR_WEIGHT: 1,
+            // its small things (§3), orders addressed to whoever's on: each of a kind of ORDERS.KINDS,
+            // asked by `asker` at the station `asks`, its `steps` `step`-minute steps (one if not
+            // said) done at `at` (an intro's, at the newcomer's: by name), once a night at a minute
+            // the clock draws (KEY) from `from` to `to` minutes into the night, if it's for then
+            // (smallFor: an intro while someone's to meet, the duet from your second night, Sam's
+            // talk once you've met him). Its words (CONTENT §4, "Finn calls you up", "The regulars
+            // at the Ballast"): its toast, label and row ({name}: an intro's newcomer); its asker's
+            // lines while it waits (`waiting`, one by seed; an intro's, the newcomer's own); its
+            // asker's let-go, a toast, nothing judged (`gaveUp`); at its end (the hand-over's hook)
+            // the asker's (`sung`; `first`, the first time, instead) and then `then`'s; an intro's,
+            // the newcomer's `says`, with the half show meeting gives (meetAt); the duet's, Jordan's
+            // at the mic while you sing (`atMic`) before his `sung`; `nights`, `met`: smallFor's. Sam's, his `talks`
+            // in turn, one a night, round again from the second: his line each step (`steps`), then
+            // its `close`, the round again's `again` in their place
+            SMALL: [{ kind: 'sing', asker: 'Finn Larsen', asks: 'ballast-post', at: 'karaoke-mic', step: 5, from: 15, to: 135, key: 9001,
+                      words: { toast: "Finn's calling your name.", label: 'Go up and sing', row: 'Go up and sing · {left} min',
+                               waiting: ["You're up. Pick anything. I've heard worse.",
+                                         "Your name's on the list. Don't ask me how it got there.",
+                                         "You're up. First time's the hardest. Second time too."],
+                               gaveUp: 'Finn moves on: "Next name. Nobody has to sing."',
+                               sung: ["There. Now you've done it once.", 'That\'s karaoke. Sit down before somebody claps.'],
+                               first: "There. You're a regular now. That's how it works.",
+                               then: { who: 'Jordan Burman', line: "Okay, that was great. I'm serious." } } },
+                    { kind: 'intro', asker: 'Jordan Burman', asks: 'pub-table', step: 5, from: 10, to: 11, key: 9002,
+                      at: { 'Finn Larsen': 'bar-counter', 'Sam Park': 'ballast-sam', 'Dmitri Volkov': 'ballast-dmitri' },
+                      words: { toast: 'Jordan wants you to meet {name}.', label: 'Say hello to {name}', row: 'Say hello to {name} · {left} min',
+                               waiting: { 'Finn Larsen': "Come meet Finn. He runs the place. He's gruff. It's not personal.",
+                                          'Sam Park': "Come meet Sam. He runs the CS lab. He's got an idea. He'll tell you about it.",
+                                          'Dmitri Volkov': "Come meet Dmitri. Physics. He's more fun than he looks. Don't tell him I said that." },
+                               gaveUp: 'Jordan waves it off: "Later. They\'re not going anywhere."',
+                               says: { 'Finn Larsen': "Finn. Any friend of Jordan's. Sit anywhere but the stool with the tape on it.",
+                                       'Sam Park': "Sam Park. You'll see me in the lab all week. This is where I do my thinking.",
+                                       'Dmitri Volkov': 'Dmitri Volkov. Physics. Jordan speaks well of you. He speaks well of everyone, so I will decide for myself.' } } },
+                    { kind: 'duet', asker: 'Jordan Burman', asks: 'pub-table', at: 'karaoke-mic', step: 5, from: 40, to: 150, key: 9003, nights: 1,
+                      words: { toast: 'Jordan wants a duet.', label: 'Sing with Jordan', row: 'Sing with Jordan · {left} min',
+                               waiting: ['Duet. Come on. I already put us down.', "I picked one we both half know. That's the best kind."],
+                               gaveUp: 'Jordan shrugs: "Next week, then. I\'ll pick a better one."',
+                               atMic: ["You take the verses. I've got the chorus.", "Don't read the TV. Everybody reads the TV. Look at the room."],
+                               sung: ["See? That's the whole thing. That's why we come.", "We're doing that again next week. I'm writing it down."] } },
+                    { kind: 'talk', asker: 'Sam Park', asks: 'ballast-sam', at: 'ballast-sam', steps: 2, step: 10, from: 20, to: 140, key: 9004, met: true,
+                      words: { toast: 'Sam wants to talk something through.', label: 'Hear Sam out', row: 'Hear Sam out · {left} min',
+                               waiting: ['Got twenty minutes? I want to say something out loud.', "You busy? It's the idea again. Twenty minutes."],
+                               gaveUp: 'Sam goes back to his beer: "Another time. It\'ll keep."',
+                               talks: [{ steps: ['Every lab on this campus keeps its notes in six places. Paper notebooks. Floppies. Somebody\'s home directory. A whiteboard that gets erased.',
+                                                 "So: one notebook for the whole lab, on the Web. You open Netscape, it's there. You search it. Nothing gets erased."],
+                                         close: 'Okay. That sounded less stupid than it does at three in the morning. Thanks.' },
+                                       { steps: ["I've got it running. Java, in the browser. It's slow over a modem, but everything's slow over a modem.",
+                                                 "The question is who pays. A lab won't. A department might. A drug company would, and then it's a different thing."],
+                                         close: "Don't mention it in the lab, okay? Marriott knows about it. He hasn't seen it. I want to be the one who shows him.",
+                                         again: { first: "It's still running. Faster this week. Still slow over a modem.", close: "Still haven't shown Marriott. Soon. I keep saying soon." } },
+                                       { steps: ['Somebody in Seattle is selling books on the Web. Books. And people are buying them.',
+                                                 'Everybody I know who went up to Redmond says the same thing: you find out if it works by shipping it.'],
+                                         close: 'Anyway. Thesis tomorrow. Chapter three. Still.' }] } }],
+            // (90b) the regulars' lines at their places while the night runs, one by seed per
+            // stretch from its `from` minutes in, as Jordan's at the booth; `{ met, line }` only once
+            // you've met `met`; `sung`, his instead once you've sung that night and met him, till
+            // the last stretch (CONTENT §4, "Sam and Dmitri at their seats")
+            SEATS: { 'Sam Park': [{ from: 0, lines: ["I do my thinking here. The lab's for typing.", "Finn's the one person who hears the whole idea and doesn't try to fix it."] },
+                                  { from: 60, lines: [{ met: 'Dmitri Volkov', line: "Dmitri thinks I'm in a hurry. I think he's waiting for permission. We're both a little right." }] },
+                                  { from: 150, lines: ["Lab opens at nine. I'll be there at nine. Mostly."] }],
+                     'Dmitri Volkov': [{ from: 0, lines: ['I have been coming here for six months. I have not sung. This is a principle.',
+                                                          'The first night, Finn asked what I was drinking. I told him what was wrong with it. He laughed. I came back.'] },
+                                       { from: 60, lines: ['In Moscow, people sang in kitchens. Here they sing in bars. The songs are worse here. The room is better.',
+                                                           'Sam wants to build a company. I want to know what my work is for. We argue about it every Sunday. Neither of us wins.'] },
+                                       { from: 150, lines: ['I will be in the lab at eight. I know this, and still I am here.'] }] },
+            SUNG: { 'Dmitri Volkov': 'That was brave. I mean that precisely.' },
+            KEYS: { no: 9101, wait: 9102, sung: 9103, booth: 9104, seat: 9105, mic: 9106 },  // the clock's draws of a line "by seed"
+            // Its words (CONTENT §4, "Karaoke at the Ballast"; every line of Jordan's a stand-in, Chris's
+            // to keep or change). The night's row (`shift` — its slot) and line (`shift` at its start —
+            // `place`); its work, `work` (a placeholder: CONTENT has none); his line as you come in
+            // (`came`: after a yes, or not); its close (`how`: the row's "there"). His ask (§2): the
+            // night you arrived, `tonight`; every week after, `weekly` by the week (from week 1, and
+            // round again), an entry `{ been }` only once you've been to a night, else the one before
+            // it. His talk panel's answers (`yes`, greyed `refused` when a window you hold overlaps,
+            // `no`, `takeBack`), and his replies, toasts with his favor change: `yes` with `booked`,
+            // the row's toast below it; `no` one by seed, `held` (free), `takeBack`; a lapse says
+            // nothing. At the booth while the night runs (`booth`), one by seed per stretch from its
+            // `from` minutes in, from when you're there (`{ second }` from your second night only).
+            // After a yes broken, `missed` from the next day's start until his next ask
+            WORDS: { shift: 'Karaoke', place: 'the Ballast', work: 'Hang out with Jordan',
+                     came: { yes: "There you are. Booth's ours.", no: "Hey! Sit down, there's room." },
+                     how: { worked: 'there', cutShort: 'cut short', missed: 'missed' },
+                     regulars: 'Regulars — {who}',        // (90b) the close's second toast (judgeRegulars)
+                     ask: { tonight: "Karaoke at the Ballast tonight, seven. Come meet people. You don't have to sing.",
+                            weekly: ['Karaoke Sunday? Seven, the Ballast.',
+                                     "You coming Sunday? I'll save you a seat in the booth.",
+                                     'Sunday night. Karaoke. You in?',
+                                     { been: 'Ballast, Sunday at seven. Finn says hi.' }] },
+                     yes: { name: 'Yes', desc: '{when}, the Ballast' }, refused: 'Not free: {what}',
+                     no: { name: 'Not this week' }, takeBack: { name: "Can't make it after all" },
+                     said: { yes: "Yes! Okay. Seven. I'll be in the booth.",
+                             no: ["No worries. It's every Sunday.", 'Fair enough. Next week, maybe.', 'No problem. Another time.'],
+                             held: "You've got a thing? That's fine. Next week.",
+                             takeBack: 'Ah, okay. Thanks for telling me. Next one.' },
+                     booked: '{row}, the Ballast. On your list.',
+                     booth: [{ from: 0,   lines: ['This place is great. Look at it.', 'Finn picks the first song. It says so on the board.'] },
+                             { from: 60,  lines: ["Tacoma's got a whole scene nobody knows about. This is part of it.",
+                                                  { second: "Finn was in a band. Ask him about the photos. Actually, don't. It takes an hour." },
+                                                  "Nobody here's going to play techno, are they."] },
+                             { from: 150, lines: ["Monday's going to hurt. Worth it.", 'Same time next week. I\'m just saying.'] }],
+                     missed: 'Missed you Sunday. You okay?' } },
     },
 
-    // The first job, the café barista (DEVPLAN item 62a; design/systems-core.md, "The first job";
-    // entities/job.js, systems/job.js). A job is a container whose windows are the shifts its
-    // manager assigns, each shift a child judged at its end by the manager. Times are game minutes,
-    // a day's counted from 6:00. The favor numbers are the designer's doubled ones, settled by Chris
-    // (favor's scale as a whole is item 64): a shift scores the core's JUDGE × SHIFT_WEIGHT, worked
-    // +4, late +2, missed -4; a block, a drop and a quit cost what they say. The rest are defaults
-    JOB: {
-        ID: 'cafe',
-        LABEL: 'Café barista',
-        MANAGER: 'Dani Reyes',
-        STATION: 'cafe-bar',                            // where a shift is worked
-        COUNTER: 'cafe-counter',                        // where you ask, block, drop and quit (its shop panel)
-        BOARD: 'cafe-board',                            // the café's bulletin board, with the help-wanted notice
-        // the times a shift can be, from which the manager assigns: Tue and Thu 16:00-20:00, Sat
-        // and Sun 8:00-12:00 (day Sun = 1)
-        SLOTS: [{ day: 3, from: 600, to: 840 }, { day: 5, from: 600, to: 840 },
-                { day: 7, from: 120, to: 360 }, { day: 1, from: 120, to: 360 }],
-        DRAW_AT: { day: 1, minute: 660 },               // each Sunday 17:00: the coming period's shifts
-        SHIFTS: [1, 3],                                 // a worker's shifts a period, drawn uniformly in this range
-        SLOT_STAFF: 1,                                  // workers a slot takes
-        BLOCK_MAX: 2,                                   // slots you may block a period
-        WEEKS: ['active'],                              // the week types shifts run in
-        HOOK: { week: 1, day: 4, minute: 0 },           // from Wednesday 6:00 of week 1, the café is hiring
-        HOOK_LINE: "We're short-staffed. Ask at the counter if you want shifts.",
-        NOTICE: ['HELP WANTED — Campus Café', 'Barista shifts, afternoons and weekend mornings. $30 a shift.',
-                 'Ask Dani at the counter.'],
-        PAY: 30,                                        // a full shift's pay, in dollars
-        GRACE_STEPS: 1,                                 // steps short a shift can be and still count as worked
-        LINE_EARLY: 60,                                 // minutes before a shift its line is up (as a lecture's: ATTEND_EARLY)
-        SHIFT_WEIGHT: 2,                                // the manager's weight judging a shift
-        BLOCK_FAVOR: -2,
-        DROP_FAVOR: -3,
-        QUIT_FAVOR: -4,
-        START_FAVOR: 0,
-        FLOOR: -6,                                      // the job holds while the manager's favor is at or above this
-    },
+    // The player's friend, who takes whatever they take first (enrolWith) and founds the study group
+    // on it (design/job-shape.md §4.5, §4.6)
+    FRIEND: 'Jordan Burman',
+    FRIEND_SHOW,                    // friendship's unit (90a): +4, a show (its const, above)
+    // his word once his week-2 exam in the pilot course is marked, until his week-3 group session,
+    // whatever the grade; only if that's the course he took with you (§4.5; CONTENT's, accepted for
+    // now, Chris 12-27)
+    FRIEND_EXAM: { week: 2, until: 3, lines: [
+        "Got my exam back. I studied all week for that, and I'm starting to think CS was a mistake. An interesting one.",
+        "I keep trying to make it about buses. The exam wouldn't let me."] },
 
     // Jordan's study group on the course he took with you (DEVPLAN item 72; entities/studygroup.js;
-    // the words are CONTENT §4's). Favor is 62a's stopgap scale (WEIGHT on the core's JUDGE: +4,
-    // +2, -4) and has no floor (Chris 12-09: a stopgap); item 64 sets the real one
+    // the words are CONTENT §4's). Its founder is whoever holds `founded:<group>` (groupOf), never
+    // named here. Favor is 62a's stopgap scale (WEIGHT on the core's JUDGE: +4, +2, -4) and has no
+    // floor (Chris 12-09: a stopgap); item 64 sets the real one
     GROUP: {
-        LEADER: 'Jordan Burman',
         STATION: 'study-group',                         // where a session is attended: the library's table
         BOARD: 'dorm-board',                            // the dorm lobby's board, where the sign-up sheet goes
         SESSION: { day: 5, from: 600, to: 720 },        // Thursdays 16:00-18:00 (day Sun = 1), in active weeks
@@ -781,34 +1108,143 @@ const params = {
     // (minutes of the day, from 6:00; outside it the stand-in schedule sends it home). The window
     // that ends soonest wins, its time to go divided by its kind's WEIGHT (job, course, group); a
     // tie goes to a line, then to the NPC's PREFERred stations (first first: Jordan's homework at
-    // the CS Lab before his dorm desk), then to the nearest. Defaults, the designer's, for review
+    // the CS Lab before his dorm desk; by name, else by their stage), then to the nearest. Defaults, the designer's, for review
     NPC: {
+        LOST: 3,        // cells from its route's next waypoint past which a walker to a station finds its way again (knocked off it)
+        SETTLE: 12,     // px from the middle of the cell a walk ends in that counts as there (NPCSystem.followPath): at least half the longest step, an errand's in a skip frame (216 px/s × 0.1 s), so none steps past it and back forever
+        SPEED: 80,      // px a second an NPC walks, unless it says (components/npc.js): 40 px a game minute
         DAY: { from: 0, to: 17 * 60 },
         WEIGHT: { job: 1, course: 1, group: 1 },
-        PREFER: { 'Jordan Burman': ['computer-lab', 'dorm-desk'] },
+        PREFER: { 'Jordan Burman': ['computer-lab', 'dorm-desk'], undergraduate: ['computer-lab', 'dorm-desk'] },   // by name, else by stage (a default for students)
+        // an NPC student tests and debugs before handing in (its print, where there is one) while that
+        // can start at least this long before it's due (minutes: the work's hour, the print, the walks; readyToHandIn)
+        TEST_SPARE: 120,
     },
 
-    // Standing jobs (DEVPLAN item 65 (c); entities/posts.js): a post is a job with fixed weekly
-    // hours and no draw, held by whoever holds `staffs:<post>` from the start. Each is worked at
-    // its station (`at`, one map station; else any of its type, `station`), its hours its holder's
-    // work hours each day (npc.workHours) unless it says otherwise, and `within` moves a part of
-    // given weekdays ({ days: Sun = 1, from, to: minutes of the day }) to another station. A
-    // shop's post (`shop`, its customer station) opens it: the shop serves while its keeper's run
-    // at the post is on (systems/shop.js). Its shifts are judged by its `employer` (an institution,
-    // with no body) into favor, unseen for now; `place` names it in a line
+    // Standing jobs (DEVPLAN items 65 (c) and 88; entities/posts.js, design/job-shape.md §1.1): a
+    // post is a job with fixed weekly hours and no draw, held by whoever holds `staffs:<post>` from
+    // the start. Its shifts are presence: the holder is in the room for its hours, the building its
+    // `desk` stands in, and waits at the desk (a map station's id, else the nearest of that type)
+    // when there's nothing to do. Its `hours` are blocks by weekday ({ days: Sun = 1, from, to:
+    // minutes since 6:00 }), its holder's work hours every day (npc.workHours) unless it says, and
+    // `within` moves a part of given weekdays to another desk, its `gap` (minutes) cut from the
+    // blocks either side for the walk (blocks in different rooms leave the walk in their hours:
+    // design/job-shape.md §1.1, an hour by default). A shop's post (`shop`, its customer
+    // station) opens it, and a post that `opens` station types opens those in its room: they work
+    // only while it's open, its holder in the room on shift (postOpen). Its notice `board` shows its
+    // hours. Its `work` is its holder's own work with no deadline, a task at each station type,
+    // listed only on shift (npcOptions). Its shifts are judged by its `employer` (an institution,
+    // with no body) into favor, unseen for now; `place` names it in a line. A post held `besides`
+    // its holder's work hours leaves them as they are (office hours: Marriott's desk the rest of
+    // the day); any other has its holder at work only on its shifts (holdsPost)
     POSTS: {
+        // (71a) its orders are asked at the counter (`serves`) and worked at each server's own place
+        // (`at: 'desk'`: the bar yours, her side Dani's; serverPlace); a post's `gaveUp` is its own
+        // for ORDERS.GAVE_UP
         cafe:      { label: 'Work the café counter', place: 'the café counter', employer: 'Campus Café',
-                     station: 'staff-post', at: 'cafe-post', shop: 'cafe-counter' },
+                     desk: 'cafe-post', shop: 'cafe-counter', serves: ['cafe-counter', ...CAFE_TABLES, ...CAFE_COMMUNAL], at: 'desk',
+                     gaveUp: '{asker} gave up and left.',        // (a missed order of yours: CONTENT §3, for ORDERS.GAVE_UP)
+                     // (71b) an order of yours unseen at your shift's end with nobody left on: its asker
+                     // goes (CONTENT §3; passOrder)
+                     leaving: '{asker} heads out: "Closing time? I\'ll get one tomorrow."' },
         bookstore: { label: 'Work the register', place: 'the bookstore register', employer: 'Campus Bookstore',
-                     station: 'staff-post', at: 'bookstore-post', shop: 'bookstore-register' },
+                     desk: 'bookstore-post', shop: 'bookstore-register' },
         sandwich:  { label: 'Work the sandwich counter', place: 'the sandwich counter', employer: "Owen's Sandwich Shop",
-                     station: 'staff-post', at: 'sandwich-post', shop: 'sandwich-counter' },
-        'cs-lab':  { label: 'Run the CS Lab', place: 'the CS Lab', employer: 'CS department', station: 'computer-lab' },
-        // Travis's thesis, a post with no pay: the library terminal; his analyses at a CS Lab
-        // computer Tue and Thu 13:00-15:00 (CONTENT: "the stats lab")
-        thesis:    { label: 'Work on the thesis', place: 'the library terminal', employer: 'Statistics department',
-                     station: 'library-terminal', at: 'library-terminal',
-                     within: [{ days: [3, 5], from: 7 * 60, to: 9 * 60, station: 'computer-lab', place: 'the CS Lab' }] },
+                     desk: 'sandwich-post', shop: 'sandwich-counter' },
+        // Sam's lab shift (§4.1): Mon-Thu 9-17, Fri 9-13, closed at weekends; the lab open only then
+        // Its server is whoever's on a shift of it in the room (serverNow: Sam, or the aide on theirs,
+        // design/lab-aide.md §3), and it takes orders at its desk and the stations it `serves`
+        'cs-lab':  { label: 'Keep the CS Lab open', place: 'the CS Lab', employer: 'CS department', desk: 'aide-desk',
+                     opens: ['computer-lab'], board: 'cs-board', serves: ['aide-desk', 'printer-panel', 'computer-lab', 'computer-lab-2', 'computer-lab-3',
+                                                                    'lab-desk-1', 'lab-desk-2', 'lab-desk-3', 'lab-desk-4'],
+                     hours: [{ days: [2, 3, 4, 5], from: 3 * 60, to: 11 * 60 }, { days: [6], from: 3 * 60, to: 7 * 60 }],
+                     // what the player reads of its hours (CONTENT §3; fillIn): {when} its next opening
+                     // ("Mon 9 AM"), {who} whoever's on then, {hours} its week; `due` while they're due
+                     // but not yet in (a stand-in: CONTENT has no line for it); `yours` when it's you
+                     words: { chip: "Closed till {when}, when {who}'s on.", row: 'Lab closed till {when}',
+                              chipYours: 'Closed till {when}, your shift.', rowYours: 'Lab closed till {when}, your shift',
+                              due: "Closed till {who}'s in.", dueRow: "Lab closed till {who}'s in", busy: "He's with {who}. You're in line.",
+                              unseen: "{server} hasn't got to you yet. Stay, and you keep your place.",
+                              notice: "LAB HOURS: {hours}. After hours, when I've got an aide on. If nobody's on, the computers are off. — {who}" },
+                     // (71b) an unseen order at a shift's end (passOrder): passed to you, {from} whoever's
+                     // shift ended; or nobody on, its asker gone (CONTENT §3)
+                     passed: "{from}'s gone for the day. {asker}'s yours now.",
+                     leaving: '{asker} heads out: "Closing time? I\'ll come back."' },
+        // his RA hours, Fri 14-17 at the library's reading tables after an hour's walk from the lab,
+        // the lab closed (CONTENT: "RA in Dr. Marriott's lab"); no pay
+        'cs-ra':   { label: 'RA hours', place: 'the library', employer: 'CS department', desk: 'reading-table',
+                     hours: [{ days: [6], from: 8 * 60, to: 11 * 60 }] },
+        // Travis's thesis, a post with no pay (§4.3): the library on weekdays, the CS Lab Tue and Thu
+        // 13:00-15:00 with an hour's walk either side (the library 9-12 and 16-17 then) (CONTENT:
+        // "the stats lab"); his own work there, writing and analyses
+        thesis:    { label: 'Work on the thesis', place: 'the library', employer: 'Statistics department', desk: 'library-terminal',
+                     hours: [{ days: [2, 3, 4, 5, 6], from: 3 * 60, to: 11 * 60 }],
+                     within: [{ days: [3, 5], from: 7 * 60, to: 9 * 60, gap: 60, desk: 'computer-lab', place: 'the CS Lab' }],
+                     work: [{ label: 'Write the thesis', station: 'library-terminal' }, { label: 'Run analyses', station: 'computer-lab' }] },
+        // (90a; design/friendship.md §3) the Ballast's nights of friends, staffed by nobody: there
+        // for its room (its desk's building), and the stations it `serves`, so a night's small
+        // things find it (orderPost) and whoever's on a night in the room is their server
+        // (serverNow); its hours are each night's (params.JOBS: karaoke's SLOTS)
+        'ballast-nights': { label: 'Nights at the Ballast', place: 'the Ballast', employer: 'The Ballast', desk: 'karaoke-mic',
+                     serves: ['ballast-post', 'pub-table', 'ballast-sam', 'ballast-dmitri'] },   // (each small thing's let-go is its own: JOBS karaoke's SMALL)
+        // (91) the book club's mornings at the café, the same: its room the café (Alex's seat's
+        // building), its members' seats the stations it serves (CLUB_SEATS; params.JOBS.bookclub)
+        'cafe-club': { label: 'The book club', place: 'the café', employer: 'Campus Cafe', desk: 'club-near-1',
+                       serves: CLUB_SEATS.filter(id => id !== 'club-near-1') },
+        // (a course's own posts are in its file: courses/<id>.js, added by addCourse)
+    },
+    // Prep (DEVPLAN item 88; design/job-shape.md §2; entities/prep.js): every assignment and exam
+    // of a pilot course is prepped by its instructor, by time at his desk. Each piece (a homework
+    // problem, a question) is a project of its own, `size` steps of his desk's (PROBLEM, QUESTION),
+    // open from LEAD minutes before it goes out (a week: from when the last of its kind went out);
+    // one that would open before its instructor's teaching began is made with the world
+    PREP: {
+        PROBLEM: 3, QUESTION: 1, LEAD: 7 * 24 * 60,
+        ORDER: ['core', 'easier', 'harder'],        // the problems, in the order he preps them (they tie on deadline)
+    },
+    // Marking (DEVPLAN item 88; design/job-shape.md §3; entities/marking.js): a course's work is
+    // marked by whoever holds `grades:<course>` (Sam, CS 101's), each piece handed in a project of
+    // its own, `size` steps (HOMEWORK, EXAM, FINAL) at one of the grader's desks (the course's DESKS), by its latest date: AT on the
+    // DAYS-th weekday after it was due (or handed in, if later). Its grade shows once it's marked,
+    // or at the latest date anyway, the marking then judged missed by the course's instructor (at
+    // WEIGHT). WORDS: the work list's dim rows while it waits (CONTENT §3)
+    MARK: {
+        HOMEWORK: 2, EXAM: 3, FINAL: 5, WEIGHT: 1,
+        DAYS: 2, AT: 11 * 60,                       // a Friday's by Tuesday 17:00, a Monday's by Wednesday
+        WORDS: { homework: "Handed in \u00b7 {grader}'s marking it (by {day})", exam: "Sat \u00b7 {grader}'s marking it" },
+    },
+    // Orders (DEVPLAN item 88; design/job-shape.md §1.3; entities/orders.js): something asked of
+    // someone at a station, with someone waiting and a limited patience. The asker makes it (an item
+    // `order:<station>`, held by the server: the keeper of the post whose desk is the station's
+    // SIDE, else the station's own), and the server sees them at that side, pulled off whatever
+    // they're at by its deadline, PATIENCE minutes on. Unseen by then it's missed: the asker's favor
+    // toward the server falls by its kind's cost (KINDS) × WEIGHT. Seen, it stays on SERVE minutes at most.
+    // A night's small things come one at a time, the next BETWEEN minutes after you're done with one
+    // (the line said at its end had its time, and your walk back: the tester, 1-1)
+    ORDERS: {
+        PATIENCE: 20, WEIGHT: 1, SERVE: 60, BETWEEN: 10,
+        // (90a; the lead 12-31) each kind of order's own terms, by its task's name (orderOf's builders:
+        // office hours' See, a fault's fix, a question's answer, a help, a coffee, a night's song):
+        // `missed`, the cost its stakeholders' weights multiply when it's missed (missOrder: the
+        // lab's and office hours' the core's JUDGE.MISSED, a coffee's less, the lead 12-30; a night
+        // of friends' small things nothing, its asker lets it go: design/friendship.md §3); and
+        // `answered`, what answering one gives its asker, times their weight (a night's, a quarter show)
+        KINDS: { see: { missed: -2 }, fix: { missed: -2 }, answer: { missed: -2 }, help: { missed: -2 }, coffee: { missed: -1 },
+                 sing: { missed: 0, answered: FRIEND_SHOW / 4 }, intro: { missed: 0, answered: FRIEND_SHOW / 4 },
+                 letter: { missed: 0, answered: FRIEND_SHOW / 4 }, front: { missed: 0, answered: FRIEND_SHOW / 4 },   // (90c) Friday's   // (90b) the regulars' night's
+                 duet: { missed: 0, answered: FRIEND_SHOW / 4 }, talk: { missed: 0, answered: FRIEND_SHOW / 4 },
+                 question: { missed: 0, answered: FRIEND_SHOW / 4 } },   // (91) Alex's, at the book club
+        GAVE_UP: '{asker} gave up waiting.',       // missed on your shift (CONTENT §3)
+        SIDE: { 'office-desk': 'faculty-desk', 'stats-office-desk': 'stats-faculty-desk',
+                'computer-lab': 'computer-lab-side', 'computer-lab-2': 'computer-lab-2-side', 'computer-lab-3': 'computer-lab-3-side' },
+    },
+    // Presence (DEVPLAN item 88; design/job-shape.md §1, §7): a shift counts as worked with all but
+    // GRACE minutes of it in the room; a post's own work (`work`) is never done, its piece of work
+    // OWN_MAX steps long. LAST_CALL, the toast for anyone at a station a post opens, CALL minutes
+    // before its shift ends (CONTENT §3)
+    PRESENCE: {
+        GRACE: 10, OWN_MAX: 100000, CALL: 15,
+        LAST_CALL: 'Lab closes in fifteen minutes. Save your work. Seriously, save it.',
     },
 
     // The pointer (ProjectUISystem.drawNext): the tracked container's next stations outlined in
@@ -827,11 +1263,11 @@ const params = {
     // INDOOR_CUTOFF and plays at INDOOR_GAIN. A change lands on the next bar, a new key (the
     // season) on the next phrase, and the filter and level glide there over GLIDE s. LOOKAHEAD s of
     // notes are scheduled each frame. VOLUME is the master's starting level in whole steps of
-    // VOLUME_STEPS (- and = step it; VOLUME_SHOW s the HUD shows it), MIX each voice's level, DUTY the pulse
+    // VOLUME_STEPS (- and = step it; VOLUME_SHOW s the HUD shows it, PIP px a step's pip), MIX each voice's level, DUTY the pulse
     // waves' duty cycles, ATTACK and RELEASE every note's ramps (s) so nothing clicks; the kick is
     // a triangle dropping KICK.from to KICK.to Hz over KICK.time s, the snare and hat filtered noise
     MUSIC: {
-        VOLUME: 5, VOLUME_STEPS: 10, VOLUME_SHOW: 1.5, LOOKAHEAD: 0.2, GLIDE: 0.05,
+        VOLUME: 5, VOLUME_STEPS: 10, VOLUME_SHOW: 1.5, PIP: 8, LOOKAHEAD: 0.2, GLIDE: 0.05,
         // Begin starts it muted (for dev testing; M turns it on), its level on the HUD for START_SHOW s
         START_MUTED: true, START_SHOW: 6,
         MODES: { ionian: 0, dorian: 1, phrygian: 2, lydian: 3, mixolydian: 4, aeolian: 5, locrian: 6 },
@@ -856,6 +1292,210 @@ const params = {
     TILES: { GRASS: 0, PATH: 1, WALL: 2, FLOOR: 3, DOOR: 4, WATER: 5, TREE: 6, STAIR: 7, PAVERS: 8, RAIL: 9, GRAVEL: 10,
              SEAWALL: 11, SEAWALL_SIDE: 12, ASPHALT: 13 },
 };
+
+// The ladder (DEVPLAN 90c; design/friendship.md §4; CONTENT §4, "The ladder"): Jordan's bigger
+// nights, each a night of friends as karaoke is (entities/nights.js), asked only while his favor
+// is at least its rung (ASK.favor), one ask at a time, the soonest night's (askWindow).
+// - Finn's Friday set at the Ballast, 20:00-23:00, at 2 shows: karaoke's cast and room, Finn on
+//   stage (his own gig), so the small things are the regulars' (Sam's talk, in the same sequence
+//   as Sunday's; Dmitri's letter, two in turn, and no more once both are heard: `once`; Jordan's
+//   "up front" for the last song) and only Sam and Dmitri judge beside him. Its lines at the
+//   Ballast (SEATS: Finn's from the stage, a stretch at a time, Sam's and Dmitri's); after a yes
+//   broken, "missed you" from the next morning till noon (MISSED), ahead of any ask
+// - a show in Seattle, the Saturday of weeks 2 and 4 (ON_WEEKS), 17:00-01:00, at 4 shows: off
+//   the map. You meet Jordan at the bus shelter on the Esplanade (his gigs there: before the bus,
+//   and back at 1:00); the bus leaves at 17:00 and waits PRESENCE.GRACE, and boarding costs FARE
+//   ($15, the fare and the door), which a yes needs in hand; then the evening skips to 01:00 as
+//   sleep does, its card the week's line (`card`). Boarding is the night worked whole; not
+//   boarding after a yes, missed. No small things
+params.JOBS.friday = { ...params.JOBS.karaoke, ID: 'friday', LABEL: "Finn's set with Jordan",
+    SLOTS: [{ day: 6, from: 840, to: 1020 }],
+    ASK: { day: 2, minute: 0, until: 825, favor: 2 * FRIEND_SHOW },
+    REGULARS: ['Sam Park', 'Dmitri Volkov'],
+    MISSED: { from: 1440, until: 1800 },                // "missed you" from 6:00 the next day until noon
+    SMALL: [params.JOBS.karaoke.SMALL.find(k => k.kind === 'talk'),
+            { kind: 'letter', asker: 'Dmitri Volkov', asks: 'ballast-dmitri', at: 'ballast-dmitri', steps: 2, step: 10, from: 30, to: 120, key: 9005, met: true, once: true,
+              words: { toast: 'Dmitri wants your opinion.', label: 'Hear Dmitri out', row: 'Hear Dmitri out · {left} min',
+                       waiting: ['You have a few minutes? I would like an opinion. Not advice. An opinion.'],
+                       gaveUp: 'Dmitri nods: "Another time, perhaps."',
+                       talks: [{ steps: ['A company in Virginia has written to me. They want the work. They pay well. They are very polite.',
+                                         'In Moscow, the institute\'s work went where it was told. I came here so that mine would not. And now here is a letter.'],
+                                 close: 'You did not tell me what to do. Thank you. Everyone else does.' },
+                               { steps: ['I have not answered the letter. Dr. Webb will not tell me what to do. She means it as respect. I hate it.',
+                                         'Sam says take the money and decide later. Finn says decide first. Finn is usually right.'],
+                                 close: 'I will answer it. Not tonight. Thank you for listening.' }] } },
+            { kind: 'front', asker: 'Jordan Burman', asks: 'pub-table', at: 'ballast-front', step: 5, from: 150, to: 165, key: 9006,
+              words: { toast: 'Jordan wants you up front.', label: 'Go up front', row: 'Go up front · {left} min',
+                       waiting: ['Last song. Come on, up front. He plays better when people stand.'],
+                       gaveUp: 'Jordan goes up on his own: "I\'ll stand for both of us."',
+                       sung: ["See? That's the one. Every time."] } }],
+    SEATS: { 'Finn Larsen': [{ from: 0, lines: ["Evening. Somebody's covering the bar, so be nice to them."] },
+                             { from: 60, lines: ['This one\'s ours. 1966. We almost had a record out. Almost is a long word.'] },
+                             { from: 150, lines: ['Last one. I always say that.'] }],
+             'Sam Park': [{ from: 0, lines: ["He played this one the night I decided on grad school. I'm still not sure he did me a favor.",
+                                             "Finn doesn't let me talk over the songs. I talk between them."] }],
+             'Dmitri Volkov': [{ from: 0, lines: ['On Fridays I do not argue with Sam. Finn asked.',
+                                                  'I did not know I liked this music. Six months ago I did not know many things.'] }] },
+    SUNG: {},
+    WORDS: { ...params.JOBS.karaoke.WORDS, shift: "Finn's set",
+             came: { yes: { before: "You made it. He's tuning. That takes a while.", on: "You made it. Sit, he's on." },
+                     no: { before: "Sit down. He's about to start.", on: "Sit down. He's on." } },
+             ask: { seeded: ['Finn from the Ballast is playing Friday. Eight. You have to hear this.',
+                             'Friday night, Finn\'s set. He was in a band in the sixties. He still is, a bit.',
+                             "You free Friday? Finn's playing at the Ballast. I'll save you a seat."] },
+             said: { yes: "Yes. Okay. You'll see. He's really good.",
+                     no: ["That's okay. He plays most Fridays.", 'Fair enough. Next time.'],
+                     held: "You've got a thing? That's fine. Next time.",
+                     takeBack: "Ah. Okay. He'll play again." },
+             booth: [{ from: 0,   lines: ['This is the best thing in Tacoma and nobody knows about it.'] },
+                     { from: 60,  lines: ["Watch his hands. That's twenty years of doing one thing."] },
+                     { from: 150, lines: ['He always does one more. Wait.'] }],
+             missed: 'Missed you Friday. He played for ages.' },
+    KEYS: { ...params.JOBS.karaoke.KEYS, ask: 9107 } };
+params.JOBS.seattle = { ...JOB_TERMS, ID: 'seattle', LABEL: 'A show in Seattle with Jordan', MANAGER: 'Jordan Burman',
+    POST: null, STATION: 'seattle-bus',
+    SLOTS: [{ day: 7, from: 660, to: 1140 }], WEEKS: ['active'], ON_WEEKS: [2, 4],
+    DRAW_AT: null, PAY: 0, FLOOR: -Infinity, FARE: 15,
+    DROP_FAVOR: -FRIEND_SHOW / 2, DECLINE_FAVOR: -FRIEND_SHOW / 4,
+    ASK: { day: 2, minute: 0, until: 630, favor: 4 * FRIEND_SHOW },
+    MISSED: { from: 1440, until: 1800 },
+    // Jordan at the shelter (his gigs, minutes from the night's start): from 4:45 till the bus has
+    // gone, and back at 1:00
+    CAST: { 'Jordan Burman': [{ at: 'seattle-bus', pose: 'idle', from: -15, to: 10 }, { at: 'seattle-bus', pose: 'idle', from: 475, to: 495 }] },
+    SMALL: [],
+    WORDS: { shift: 'Seattle', line: 'Bus to Seattle', place: 'the Esplanade shelter', work: 'Go to Seattle with Jordan',
+             how: { worked: 'there', cutShort: 'cut short', missed: 'missed' },
+             ask: { weeks: { 2: 'Saturday, Seattle. There\'s a DJ from Detroit. Bus from the Esplanade at five. Fifteen bucks, fare and door.',
+                             4: "There's a party in Seattle Saturday. I don't know where yet. That's how you know it's good. Bus at five." } },
+             yes: { name: 'Yes', desc: '{when}, Seattle · ${fare}' }, refused: 'Not free: {what}', short: 'Need ${fare}',
+             no: { name: 'Not this time' }, takeBack: { name: "Can't make it after all" },
+             said: { yes: 'Yes! Okay. Bus shelter on the Esplanade, five. Bring the fifteen.',
+                     no: ["Okay. I'll tell you how it was."],
+                     held: "You've got a thing? Okay. I'll tell you how it was.",
+                     takeBack: "Okay. I'll try to remember all of it for you." },
+             booked: '{row}, from the Esplanade shelter. On your list.',
+             meet: { from: -15, line: 'Got your fifteen? Bus should be here at five. Should.' },
+             short: "You're short? I'd spot you, but I'm short too. Next time.",
+             card: { 2: 'The bus to Seattle. A warehouse south of downtown, a DJ from Detroit, a floor full of strangers. Jordan knows half of them.',
+                     4: 'The bus to Seattle. A phone call for the address, a hall up north, and music until the last bus.' },
+             back: ['We left at the best part. We always leave at the best part. Last bus.',
+                    "Okay. That was the best thing I've done all year. Go to sleep."],
+             missed: 'Missed you at the bus. Everything okay?' },
+    KEYS: { no: 9111, back: 9112 } };
+
+// (91; design/friendship.md §7; CONTENT §4, "The book club at the café") the clone: Alex Okafor's
+// book club, Saturdays 9:00-10:30 at the café's communal table, a night of friends as karaoke is
+// (entities/nights.js) on its own data: one rung (no favor to its ask), the same costs and judging.
+// - Alex asks and hosts: asked once you've met them (ASK.met), from Monday 6:00 till 8:45 Saturday,
+//   a line by seed; Alex's seat is its post's desk
+// - it shares its room with a job: the café's Saturday shift, 8:00-12:00, drawn on Sunday before
+//   the ask goes up. A yes is refused over it and a no is free (heldFrom), and a barista behind the
+//   counter is never given the club by being in the room, nor greeted to it (turnUp, greet)
+// - its regulars, Casey, Maria and Dr. Chebib, judge as karaoke's do, once they've met you; you meet
+//   them by their talk (meetByOrders). They sit round the table: Casey and Maria on the far bench
+//   facing us (Maria has no seated sheet: a far seat draws anyone standing, sunk), Alex and Chebib
+//   at the near bench's ends, your seat between them, the night's STATION (CLUB_SEATS)
+// - its small things: Alex's question, a talk with answers (`answers`: said in Alex's talk panel,
+//   nightActions, then heard out at their seat), and one regular's talk a Saturday, in turn (`turn`:
+//   by the Saturdays you've been to)
+// - after a yes broken, "missed you" from its close till noon on Monday, ahead of that week's ask
+// No book, no reading, and no club of your own (§7). Casey's lines are written (SPEECH.WRITTEN)
+params.JOBS.bookclub = { ...JOB_TERMS, ID: 'bookclub', LABEL: 'Book club with Alex', MANAGER: 'Alex Okafor',
+    POST: 'cafe-club', STATION: 'club-near-2',
+    SLOTS: [{ day: 7, from: 180, to: 270 }], WEEKS: ['active', 'finals', 'break'],
+    DRAW_AT: null, PAY: 0, FLOOR: -Infinity,
+    DROP_FAVOR: -FRIEND_SHOW / 2, DECLINE_FAVOR: -FRIEND_SHOW / 4,
+    ASK: { day: 2, minute: 0, until: 165, met: true },
+    MISSED: { from: 270, until: 2 * 1440 + 360 },       // from its close till noon on Monday
+    CAST: { 'Alex Okafor': { at: 'club-near-1', pose: 'sit' }, 'Casey Drummond': { at: 'club-far-1', pose: 'sit' },
+            'Maria Vásquez': { at: 'club-far-2', pose: 'sit' }, 'Dr. Chebib': { at: 'club-near-3', pose: 'sit' } },
+    REGULARS: ['Casey Drummond', 'Maria Vásquez', 'Dr. Chebib'], REGULAR_WEIGHT: 1,
+    SMALL: [{ kind: 'question', asker: 'Alex Okafor', asks: 'club-near-1', at: 'club-near-1', step: 10, from: 10, to: 30, key: 9131,
+              words: { toast: 'Alex wants to know what you thought.', label: 'Talk about the book', row: 'Talk about the book · {left} min',
+                       waiting: ['So. This week\'s chapters. What did you make of them?',
+                                 "It's all told as her journal. Would you write things down, if it were you?",
+                                 'Things get bad where she lives. Would you go, or stay?'],
+                       // your answers, the same three for any question, each as good as another:
+                       // the one you pick, and Alex's reply (a toast); then you hear them out
+                       answers: [{ name: 'I read the chapters. Still thinking.', reply: "Good. That's the right place to be with this one." },
+                                 { name: 'I got partway.', reply: "Then you know how it starts. That's most of what we argue about." },
+                                 { name: "I haven't read it.", reply: "That's fine. Listen for ten minutes, then see if you want to read it." }],
+                       running: ["What I admire is how plain it is. Nothing's decorated, and everything costs something.",
+                                 "One of us reads the drought, one reads the people. I read the sentences. We're all right."],
+                       close: 'Thanks. Same time next week.',
+                       gaveUp: 'Alex lets it go: "Another week. It\'s a long book."' } },
+            { kind: 'talk', asker: 'Casey Drummond', asks: 'club-far-1', at: 'club-far-1', steps: 2, step: 10, from: 40, to: 55, key: 9132, turn: 0,
+              words: { toast: 'Casey has a note about the book.', label: "Read Casey's notes", row: "Read Casey's notes · {left} min",
+                       waiting: ['Got ten minutes? Twenty. I have a theory about her journal.'],
+                       gaveUp: 'Casey goes back to her notebook: "Later."',
+                       talks: [{ steps: ['She writes it down because that\'s where she can be exact. Same reason I do.',
+                                         "The sentences are short. Nobody gets to skim. I'm stealing that for mine."],
+                                 close: 'Thanks. That helped. Back to my own book.' }] } },
+            { kind: 'talk', asker: 'Maria Vásquez', asks: 'club-far-2', at: 'club-far-2', steps: 2, step: 10, from: 40, to: 55, key: 9133, turn: 1,
+              words: { toast: 'Maria wants to talk about the book.', label: 'Hear Maria out', row: 'Hear Maria out · {left} min',
+                       waiting: ["Can I tell you what I keep thinking about? It's the water."],
+                       gaveUp: 'Maria smiles: "Another Saturday."',
+                       talks: [{ steps: ['In the book, people pay for every drop. I study salmon. Here there\'s water everywhere, and the fish still can\'t get home.',
+                                         "Her neighbors keep waiting for things to go back. She doesn't. Nobody is coming. I find her very practical."],
+                                 close: 'Sorry. Fieldwork brain. Thank you for listening.' }] } },
+            { kind: 'talk', asker: 'Dr. Chebib', asks: 'club-near-3', at: 'club-near-3', steps: 2, step: 10, from: 40, to: 55, key: 9134, turn: 2,
+              words: { toast: 'Dr. Chebib wants to talk about the book.', label: 'Hear Dr. Chebib out', row: 'Hear Dr. Chebib out · {left} min',
+                       waiting: ['Come here, come here. I have a theory about the seeds.'],
+                       gaveUp: 'Chebib waves: "Next week. I\'ll have a new theory."',
+                       talks: [{ steps: ["She plants things. Actual seeds. Thirty years of biology, and that's my favorite part.",
+                                         'My mother kept a garden in Beirut through the whole war. You plant even when it makes no sense. That\'s the book, for me.'],
+                                 close: "Okay. I've talked too long. Someone else go." }] } }],
+    KEYS: { no: 9121, wait: 9122, booth: 9123, ask: 9124, run: 9125 },
+    // Its words (CONTENT §4, "The book club at the café"), in karaoke's form; `booth` is Alex's
+    // line at the table while the club runs
+    WORDS: { shift: 'Book club', place: 'the café', work: 'Go to the book club',
+             came: { yes: { before: "Sit anywhere. Coffee's on its way.", on: "Come in, sit. You've missed nothing but the coffee order." },
+                     no: 'Pull up a chair. Nobody here checks a list.' },
+             how: { worked: 'there', cutShort: 'cut short', missed: 'missed' },
+             regulars: 'Regulars — {who}',
+             ask: { seeded: ["Book club, Saturday at nine, at the big table at the café. You don't have to have read it.",
+                             "We're reading Butler on Saturday mornings. Come even if you haven't started.",
+                             "Saturday, nine. It's early for me too. Dani's coffee makes up for it."] },
+             yes: { name: 'Yes', desc: '{when}, the café' }, refused: 'Not free: {what}',
+             no: { name: 'Not this week' }, takeBack: { name: "Can't make it after all" },
+             said: { yes: "Good. Nine. Bring whatever you thought, even if it's 'not much yet.'",
+                     no: ["That's fine. It's every Saturday.", 'No problem. The table will be there.'],
+                     held: "You're on the counter Saturday? Then I'll see you behind it.",
+                     takeBack: 'Thanks for telling me. Next week.' },
+             booked: '{row}, the café. On your list.',
+             booth: [{ from: 0, lines: ["Nine in the morning. I'm doing this for Dani's register.",
+                                        "Everybody reads this one differently. That's what the table's for."] }],
+             missed: "Missed you Saturday. Everything all right? My door's open." } };
+
+// The courses as data (design/other-courses.md §3; DEVPLAN item 89): each course's file,
+// courses/<id>.js (loaded straight after this one), adds itself here by its id (addCourse): its
+// catalogue entry, its `rules` (its own settings and words), its `posts` and its `cast`'s
+// commitments. What two courses share stays in params
+const COURSE_FILES = {};
+
+/** The course a check runs on (tools/*_check.js): window.CHECK_COURSE's id, else CS 101 */
+const checkedCourse = () => COURSE_FILES[window.CHECK_COURSE || 'cs-101'];
+
+/** Adds a course file's course: by its id, and its posts to params.POSTS. A post marked
+ *  `officeHours` is its instructor's office hours: its `course` is this one, and its hours the
+ *  course's OFFICE_HOURS (none on the day of the course's own final: postBlocks) */
+function addCourse(course) {
+    COURSE_FILES[course.id] = course;
+    for (const [key, post] of Object.entries(course.posts || {})) {
+        if (post.officeHours) Object.defineProperties(post, { course: { value: course.id, enumerable: true },
+            hours: { get: () => course.rules.OFFICE_HOURS.map(o => ({ days: [o.day], from: o.from, to: o.to })), enumerable: true } });
+        params.POSTS[key] = post;
+    }
+}
+
+/** The commitments the course files give `name` as the world starts (each course's `cast`), in their order */
+const castCommitments = name => Object.values(COURSE_FILES).flatMap(c => (c.cast || {})[name] || []);
+
+/** The library shelf `library-stacks-<i + 1>`'s name on the map: its book's ("Shelf: loops"), of whichever course's BOOKS */
+function shelfLabel(i) {
+    const book = Object.values(COURSE_FILES).flatMap(c => c.rules.BOOKS).find(b => b.shelf === `library-stacks-${i + 1}`);
+    return book ? `Shelf: ${book.name}` : 'Shelf';
+}
 
 // Convenience aliases (available globally after util.js loads)
 const UI_HEIGHT     = params.UI_HEIGHT;
@@ -889,16 +1529,35 @@ const nearPlayer = (game, point, radius) => getDistance(entityCentre(game.player
 const entityCentre = e => ({ x: e.position.x + (e.drawWidth || 48) / 2, y: e.position.y + (e.drawHeight || 48) / 2 });
 
 /** Whether a station (or any point) is in an entity's reach: INTERACT_RADIUS from its centre */
-const inReach = (entity, station) => getDistance(entityCentre(entity), station) < params.INTERACT_RADIUS;
+const inReach = (entity, station) => getDistance(entityCentre(entity), station) < reachOf(station);
+
+/** (91) How near a station is reached: its `reach` (across a table: the book club's), else E's one */
+const reachOf = station => (station && station.reach) || params.INTERACT_RADIUS;
 
 /** An entity as the core's doer: its name, and its skills' XP (read and added to by TaskRun) */
 const doerOf = e => ({ id: e.agent.name, xp: e.skills.xp });
 
+/** A piece of desk work (DEVPLAN item 88: a piece prepped, a piece marked), `size` steps: a task at
+ *  each of `desks` (station types), making `item` (resumed) and, once whole, its doer's `done`
+ *  event. `pinned`: each at the station of its type's own id (one of a kind: his desk, the
+ *  lectern), preferred in `desks`' order (the brain's `rank`) */
+function deskWork(id, label, size, desks, item, done, pinned = false) {
+    return desks.map((desk, rank) => {
+        const t = new NetTask({ id: `${id}-${desk}`, label, station: desk, difficulty: 0, quality: { min: 0, target: size, max: size },
+            produces: [{ item, resume: true }, { effect: (w, run) => { if (run.quality >= size) w.happen(run.agent.id, done); return []; } }] });
+        if (pinned) { t.at = desk; t.rank = rank; }
+        return t;
+    });
+}
+
 /** The open containers someone holds: their courses, and each course's homework; their jobs,
  *  and each job's shifts; their study group, and its sessions; a post and its shifts, and what
- *  they teach (entities/posts.js). A closed one, graded, is left out */
+ *  they teach (entities/posts.js); the orders they're to see (entities/orders.js) and the faults
+ *  they're on for (entities/faults.js); the pieces they're to prep (entities/prep.js) and to mark
+ *  (entities/marking.js). A closed one, graded, is left out */
 const containersOf = (game, who) =>
-    [...game.courses, ...(game.jobs || []), ...(game.groups || []), ...(game.posts || []), ...(game.teaching || [])]
+    [...game.courses, ...(game.jobs || []), ...(game.groups || []), ...(game.posts || []), ...(game.teaching || []), ...(game.orders || []),
+     ...(game.faults || []), ...(game.prep || []), ...(game.marking || [])]
         .flatMap(c => [c, ...c.children]).filter(c => c.holder === who && !c.closedIn(game.world));
 
 /** Whether something is the player's own (`who`, a holder or a doer): every toast, notice and
@@ -927,8 +1586,9 @@ function sessionPlace(game, c, w) {
 }
 
 /** A task's state for its doer, with the quality of its own work so far: 'complete' (nothing
- *  more to gain: its work at max; a task that takes something, once you hold it; or, a task with
- *  no work of its own, its events all happened),
+ *  more to gain: its work at max; a task that takes something, once you hold it; a task with no
+ *  work of its own, its events all happened; or one whose yield is on its way, `pending`: your
+ *  job in the printer's queue, so it's sent once, not again each frame; the lead, 12-28),
  *  'locked' (a required need unmet), 'in-progress' (unfinished work of its own), else 'available' */
 function workStatus(world, doer, task) {
     const work = task.resumes(world, doer), quality = work ? work.quality : 0;
@@ -937,7 +1597,9 @@ function workStatus(world, doer, task) {
     const done = task.produces.some(p => p.resume) ? quality >= task.quality.max
                : took ? world.held(doer.id, took.take).some(i => !took.mine || i.maker === doer.id)   // you have it
                : events.length > 0 && events.every(p => world.happened(doer.id, p.event) !== undefined);
-    if (done) return { status: 'complete', quality };
+    const queued = task.produces.some(p => p.pending && world.items.some(i => i.kind === p.pending && i.maker === doer.id) ||
+                                           p.done && p.done(world, doer.id));   // (or done as things stand: a print of the code as it is)
+    if (done || queued) return { status: 'complete', quality };
     if (task.missing(world, doer).length) return { status: 'locked', quality };
     return { status: work ? 'in-progress' : 'available', quality };
 }
@@ -963,18 +1625,26 @@ const handsIn = (task, container) => !!container.course && task.produces.some(p 
  *  offers that can start and isn't done. Empty when nothing can start */
 function nextStations(world, doer, container) { return [...new Set(nextTasks(world, doer, container).map(t => t.station))]; }
 
-/** Whether a task is worth starting or carrying on for its doer: it can start and isn't done, and
- *  its own work, if it has begun, isn't yet at its target (good enough) */
-function readyFor(world, doer, t) {
+/** Whether a task is worth starting or carrying on for its doer, in `window` (its window, where
+ *  known): it can start and isn't done, and its own work, if it has begun, isn't yet at its
+ *  target where the target is a stop (targetStops) */
+function readyFor(world, doer, t, window) {
     const { status, quality } = workStatus(world, doer, t);
-    return status === 'available' || (status === 'in-progress' && !(t.quality.target > 0 && quality >= t.quality.target));
+    return status === 'available' || (status === 'in-progress' && !(targetStops(window) && t.quality.target > 0 && quality >= t.quality.target));
 }
+
+/** Whether a task's target is where its doer may stop, in `window`: "good enough" belongs to a goal
+ *  (design/job-shape.md §1.4; the lead, 12-28). It is where the window has a goal that judges the
+ *  work, or no end (a post's own work: nothing else would stop it); in a goal-less window that
+ *  ends (a lecture's example, office hours) the work goes on to its max or the window's end. Not
+ *  known (no window), it stops */
+function targetStops(window) { return !window || window.goals.length > 0 || window.to >= Number.MAX_SAFE_INTEGER; }
 
 /** The tasks to do next in `container`, toward its goals (nextStations' steps, as tasks: the
  *  pointer, and an NPC's brain, systems/npc.js) */
 function nextTasks(world, doer, container) {
     const offers = container.offered(world.now), tasks = offers.map(o => o.task), who = doer.id;
-    const ready = t => readyFor(world, doer, t);
+    const windowOf = new Map(offers.map(o => [o.task, o.window])), ready = t => readyFor(world, doer, t, windowOf.get(t));
     const windows = [...new Set(offers.map(o => o.window))], goals = windows.flatMap(w => w.goals);
     if (!goals.length) return tasks.filter(ready);
     const wip = new Map(tasks.flatMap(t => t.produces.filter(p => p.item && p.resume).map(p => [p.item, t.quality.target])));
@@ -1049,29 +1719,113 @@ function outlineOf(sprite, rows, color, edge) {
 /** The building a map station stands in (`station`: its id, else the first of that type), or null */
 function buildingOf(game, station) {
     const s = game.stationMap[station] || Object.values(game.stationMap).find(x => x.type === station);
-    return s && game.currentLevel.buildings.find(b =>
-        s.x >= b.col * 64 && s.x < (b.col + b.width) * 64 && s.y >= b.row * 64 && s.y < (b.row + b.height) * 64) || null;
+    return s && game.currentLevel.buildings.find(b => inBuilding(b, Math.floor(s.x / 64), Math.floor(s.y / 64))) || null;
 }
 
+/** A one-off line (DEVPLAN 71b; the lead 12-30): `who` (a name: an NPC's, the player's, a light
+ *  asker's) says `text` over them for SPEECH.SAID world minutes, from `after` minutes on; a newer
+ *  line of theirs replaces it. Kept on the game, not saved: a reload drops a line mid-show (it's
+ *  this world's, so a loaded one doesn't show it). While its bubble is drawn under a toast its
+ *  time stands (saidCovered), up to SPEECH.HOLD minutes, so it's seen for its SAID once the toast goes.
+ *  `to`, whom it's said to (a name), if anyone: said to you, it's never a line in passing (toYou) */
+function sayOver(game, who, text, after = 0, to = null) {
+    const from = game.world.now + after;
+    (game.said || (game.said = new Map())).set(who, { text, from, until: from + params.SPEECH.SAID, world: game.world, to });
+}
+
+/** (The lead, 1-1) Whether the line `says` over `e` is to you: your own, a one-off line said to you
+ *  (sayOver's `to`: an order's asker to you on shift, a night's host's greeting), or any line the
+ *  world or a scene has someone say now (speechOf's, not their everyday speechText). The rest are
+ *  in passing, and give way: placed after these, and not drawn where they'd go under the top bar
+ *  (RenderSystem.drawLabels: the café's customers over Casey's note) */
+function toYou(game, e, says) {
+    if (e === game.player) return true;
+    const s = game.said && game.said.get(e.agent ? e.agent.name : e.passerby.who);
+    if (s && s.text === says) return !!s.to && playersOwn(game, s.to);
+    return !!e.npc && says !== e.npc.speechText;
+}
+
+/** (The tester, 1-1) `who`'s one-off line, due to be drawn, covered this frame (`covered`) or not:
+ *  covered, its end moves on by the minutes since the last covered frame, to SAID + HOLD after it
+ *  began; shown, the count stops (drawLabels) */
+function saidCovered(game, who, covered) {
+    const s = game.said && game.said.get(who), now = game.world.now;
+    if (!s) return;
+    if (!covered) { s.covered = undefined; return; }
+    if (s.covered !== undefined && now > s.covered) s.until = Math.min(s.from + params.SPEECH.SAID + params.SPEECH.HOLD, s.until + (now - s.covered));
+    s.covered = now;
+}
+
+/** `who`'s one-off line while it shows (or, `coming`, while it's yet to as well), else null */
+function saidBy(game, who, coming = false) {
+    const s = game.said && game.said.get(who), now = game.world.now;
+    if (!s || s.world !== game.world || now >= s.until) { if (s) game.said.delete(who); return null; }
+    return coming || now >= s.from ? s.text : null;
+}
+const SAID_SAYS = [{ when: (game, e) => !!saidBy(game, e.agent.name), line: (game, e) => saidBy(game, e.agent.name) }];
+
 /** What an NPC says over its head: a scene's line for now (NPCState.says), else what the world
- *  has it say by its state (saysOf), else its own ambient line */
-const speechOf = (game, e) => e.npcState.says || saysOf(game, e) || e.npc.speechText;
+ *  has it say by its state (saysOf: the first, of several), else its own ambient line (none while
+ *  it's a night's cast at it: castAtNight) */
+const speechOf = (game, e) => e.npcState.says || [].concat(saysOf(game, e) || [])[0] || (castAtNight(e) ? null : e.npc.speechText);
+/** (91) Whether someone's at a night of friends as its cast (a CAST gig there: the book club's regulars
+ *  at the table): the night's lines are theirs there, and none of their everyday (speechText) */
+const castAtNight = e => !!e.npc.gig && !!e.agent && NIGHT_JOBS.some(J => [].concat((J.CAST || {})[e.agent.name] || []).some(c => c.at === e.npc.gig.station));
 
 /** What the world has someone say now (DEVPLAN item 72 (f)): the first row for them whose `when`
  *  holds, of the lines by state each thing that has them keeps ({ who, when(game, e), line: text,
- *  or line(game, e) }; a row with no `who` is anyone's: the café's, JOB_SAYS; the study group's,
- *  GROUP_SAYS; a lecturer's at the board, TEACH_SAYS); else null */
+ *  several in turn, or line(game, e) }; a row with no `who` is anyone's: a fault's asker's,
+ *  FAULT_SAYS, while they wait; help's, the asker's and the server's (HELP_SAYS); the café's, JOB_SAYS; a
+ *  night's while it's on with you there (AT_NIGHT_SAYS, 90b: its small things' askers', the booth's, the
+ *  regulars'), before anyone's week, so a word on an exam doesn't talk over the night; the
+ *  friend's, FRIEND_SAYS, before the study group's, so his word on his exam is his line whether or
+ *  not you're in his group, though a night's fresh ask and a morning's "missed you" come before it
+ *  (NIGHT_FIRST_SAYS, 90c); the group's session's while it runs (SESSION_SAYS), then a night's
+ *  (NIGHT_SAYS, 90a: Jordan's ask, heard, his "missed you"),
+ *  then the group's others (GROUP_SAYS: CONTENT §4's order); a lecturer's at the board, TEACH_SAYS); else null */
 function saysOf(game, e) {
     const who = e && e.agent && e.agent.name;
-    const row = who && game.world && game.player && [...JOB_SAYS, ...GROUP_SAYS, ...TEACH_SAYS]
+    const row = who && game.world && game.player && [...SAID_SAYS, ...FAULT_SAYS, ...HELP_SAYS, ...JOB_SAYS, ...AT_NIGHT_SAYS, ...NIGHT_FIRST_SAYS, ...FRIEND_SAYS, ...SESSION_SAYS, ...NIGHT_SAYS, ...GROUP_SAYS, ...TEACH_SAYS]
         .find(r => (r.who === undefined || r.who === who) && r.when(game, e));
     return row ? (typeof row.line === 'function' ? row.line(game, e) : row.line) : null;
 }
+
+/** A homework's handout need while its holder hasn't the handout (all its rows locked till then), or null */
+function handoutNeeded(W, c) {
+    const n = c.course && c.windows.flatMap(w => w.tasks).flatMap(t => t.needs).find(n => n.item && n.item.startsWith('handout:'));
+    return n && !W.held(c.holder, n.item).length ? n : null;
+}
+
+/** A CS Lab computer's number (by station id), from 1 (params.LAB_USE.COMPUTERS): a fault's {n}, a help's */
+const computerNumber = id => params.LAB_USE.COMPUTERS.indexOf(id) + 1;
+// (73e) A lab desk's number (params.LAB_USE.DESKS), from 1; 0 for any other station
+const deskNumber = id => params.LAB_USE.DESKS.indexOf(id) + 1;
 
 /** A toast, newest on top, at most five */
 function notify(game, message, timer = 4) {
     game.notifications.unshift({ message, timer });
     if (game.notifications.length > 5) game.notifications.pop();
+}
+
+/** The chips over the top of the view, centred, one under another: the music's readout while it
+ *  shows (`label`: UISystem.drawVolume), then the newest four toasts (`n`: ProjectUISystem.drawNotifications).
+ *  In the view's coordinates, from just under the HUD: [{ label | n, x, y, w, h }]. Both draw them
+ *  here, and the labels over people keep out from under them (RenderSystem.drawLabels) */
+function topChips(game, viewW) {
+    const chips = [], m = game.music;
+    let y = 16;
+    if (m && m.shown > 0) {
+        const M = params.MUSIC, label = `Music ${m.volume}/${M.VOLUME_STEPS}${m.muted ? ' (muted: M)' : ''}`;
+        const w = textWidth(label, 'textBold') + 16 + M.VOLUME_STEPS * (M.PIP + 2) + 8;
+        chips.push({ label, x: Math.round(viewW / 2 - w / 2), y: 12, w, h: ICON_SIZE });
+        y += ICON_SIZE + 12;   // (the toasts below it: the tester, 12-31, it hid the newest message)
+    }
+    for (const n of (game.notifications || []).slice(0, 4)) {
+        const w = textWidth(n.message, 'large') + 20;
+        chips.push({ n, x: (viewW - w) / 2, y, w, h: TEXT_LINE + 4 });
+        y += TEXT_LINE + 16;
+    }
+    return chips;
 }
 
 /** Says something once: a toast the first time `key` comes up for `who` (their `told:<key>`
@@ -1090,6 +1844,11 @@ function whenText(m) {
     return `${DAY_NAMES[minuteParts(m).day - 1]} ${clockText(m)}`;
 }
 
+/** Words with their {names} filled in from `values` ("Closed till {when}" → "Closed till Mon 9 AM") */
+function fillIn(text, values) {
+    return text.replace(/\{(\w+)\}/g, (all, k) => k in values ? values[k] : all);
+}
+
 /** The names of the things that are items only to be held (a shop's goods are named by its catalog) */
 const ITEM_NAMES = { 'dorm-key': { name: 'Dorm Key', type: 'key' } };
 
@@ -1102,8 +1861,9 @@ function carriedItems(world, who) {
     const named = kind => ITEM_NAMES[kind] || goods.find(i => i.id === kind);
     const things = [...new Set(world.items.filter(i => i.holder === who && named(i.kind)).map(i => i.kind))]
         .map(kind => ({ id: kind, name: named(kind).name, type: named(kind).type, quantity: world.held(who, kind).length }));
-    return [...things, ...world.items.filter(i => i.holder === who && (i.kind === params.PILOT.OWNED_BOOK || i.kind.startsWith('book:'))).map(i =>
-        i.kind === params.PILOT.OWNED_BOOK ? { id: i.used ? 'textbook-used' : 'textbook-new', name: `Textbook (${i.used ? 'used' : 'new'})`, type: 'book', note: 'yours' }
+    const owned = new Set(Object.values(COURSE_FILES).map(c => c.rules.OWNED_BOOK));
+    return [...things, ...world.items.filter(i => i.holder === who && (owned.has(i.kind) || i.kind.startsWith('book:'))).map(i =>
+        owned.has(i.kind) ? { id: i.used ? 'textbook-used' : 'textbook-new', name: `Textbook (${i.used ? 'used' : 'new'})`, type: 'book', note: 'yours' }
       : { id: 'library-book', name: `${i.kind.split(':').pop()} (library)`, type: 'book',
           note: i.due === undefined ? '' : world.now > i.due ? 'overdue' : `due ${whenText(i.due)}` })];
 }
@@ -1120,60 +1880,201 @@ function workLists(game) {
     const W = game.world, doer = doerOf(game.player);
     const byLabel = rows => [...new Set(rows.map(r => r.task.label))].map(label => {
         const same = rows.filter(r => r.task.label === label);
-        const where = [...new Set(same.map(r => r.task.station))].map(type => (params.CORE.STATIONS[type] || {}).carried ? 'any seat'
-            : (Object.values(game.stationMap).find(s => s.type === type) || { name: type }).name);
+        // (a task at one station, `at`, names that one: "Say hello to Dmitri · Dmitri", not the first of its type)
+        // (a night's task names its station by id, the book club's seat: the tester, 1-1, "club-near-1")
+        const where = [...new Set(same.map(r => r.task.at && game.stationMap[r.task.at] ? game.stationMap[r.task.at].name
+            : game.stationMap[r.task.station] ? game.stationMap[r.task.station].name
+            : (params.CORE.STATIONS[r.task.station] || {}).carried ? 'any seat'
+            : (Object.values(game.stationMap).find(s => s.type === r.task.station) || { name: r.task.station }).name))];
         const row = same.find(r => r.status !== 'locked') || same[0], note = row.task.note && row.task.note(W, doer.id);
+        // a row you could work but for a post keeping its stations closed now (Test Code, the lab
+        // dark): dim, and until when. A locked row (no code yet) stays locked
+        const shut = row.status !== 'complete' && row.status !== 'locked' && !(params.CORE.STATIONS[row.task.station] || {}).carried &&
+            !Object.values(game.stationMap).some(s => same.some(r => r.task.station === s.type && stationOpen(game, s, r.task)));
+        const post = shut && openerOf(row.task.station);
+        if (post) return { ...row, status: 'closed', where: closedUntil(game, post) };
         return { ...row, where: (note ? `${note} \u00b7 ` : '') + where.join(' or ') };
     });
     const ahead = c => c.ahead && !(W.now < c.aheadFrom) ? c.windows.filter(w => w.from !== undefined && w.from > W.now && w.tasks.length)
         .map(w => ({ task: w.tasks[0], window: w, status: 'ahead', quality: 0 })) : [];
-    return containersOf(game, doer.id).filter(c => !c.met(W)).map(c => ({ c,
-        rows: byLabel([...c.offered(W.now).map(o => ({ task: o.task, window: o.window, ...workStatus(W, doer, o.task) })), ...ahead(c)])
+    // work waiting on its mark (entities/marking.js: waitingOn) stays, dim lines (`pending`); a
+    // handed-in homework then has no rows, so no pointer
+    return shiftFirst(W, byDeadline(W, containersOf(game, doer.id).map(c => ({ c, pending: waitingOn(game, c), rows: c.met(W) ? [] :
+        byLabel([...c.offered(W.now).map(o => ({ task: o.task, window: o.window, ...workStatus(W, doer, o.task) })), ...ahead(c)])
             .filter(r => !(r.task.quality.max === 0 && r.status === 'locked')) }))
-        .filter(l => l.rows.length);
+        .filter(l => l.rows.length || l.pending.length)));
+}
+
+/** The work list's order under the shift (the lead, 12-30): work with a deadline still ahead (a
+ *  window of it ending after now), soonest first; then overdue homework not handed in, which can
+ *  still be till it's marked (closedIn takes it off the list), each `late`: drawn as one line, its
+ *  name and "late", till it's the tracked entry (above the textbook, so it's on screen); then
+ *  entries open all quarter (the textbook) and what's only on offer (`aside`: your asks for help in
+ *  the CS Lab); then work with nothing ahead of it but its mark. containersOf's order among equals */
+function byDeadline(W, lists) {
+    for (const l of lists) l.late = !!l.c.handedIn && l.rows.length > 0 && W.happened(l.c.holder, l.c.handedIn) === undefined && l.c.windows.every(w => w.to <= W.now);
+    const next = l => Math.min(...l.c.windows.map(w => w.to).filter(t => t > W.now));
+    const rank = l => l.late ? 1 : l.c.aside ? 2 : next(l) < Number.MAX_SAFE_INTEGER ? 0 : next(l) < Infinity ? 2 : 3;
+    return lists.map((l, i) => ({ l, i, r: rank(l), t: next(l) }))
+        .sort((a, b) => a.r - b.r || (a.r === 0 ? a.t - b.t : 0) || a.i - b.i).map(x => x.l);
+}
+
+/** While you're on a shift (its `shift` window open now), the shift and its work go on top of the
+ *  work list, above even the entry picked with T (design/lab-aide.md §4): the shift's entry, then
+ *  its orders by deadline, soonest first, then the faults nobody's asked about (no clock), each
+ *  marked `top`; they drop away when the shift ends. Off shift, containersOf's order */
+function shiftFirst(W, lists) {
+    const on = lists.find(l => l.c.shift && W.now >= l.c.shift.from && W.now < l.c.shift.to);
+    if (!on) return lists;
+    const due = l => l.c.order ? l.c.windows[0].to : Infinity;
+    const work = lists.filter(l => l.c.order || l.c.fault).sort((a, b) => due(a) - due(b));
+    const top = [on, ...work];
+    for (const l of top) l.top = true;
+    return [...top, ...lists.filter(l => !top.includes(l))];
+}
+
+/** The entries T steps through, and a pick holds among: while an order waits, the shift's own
+ *  (shiftFirst's `top`), as the pointer stays on them; else every entry with work */
+function trackable(lists) {
+    const work = lists.filter(l => l.rows.length), top = work.filter(l => l.top);
+    return top.some(l => l.c.order) ? top : work;
+}
+
+/** The work list as drawn: the entry picked with T (`picked`, its id) first while it's the tracked
+ *  one, so a later homework can be brought up from below the panel's foot; the rest in their order
+ *  (workLists'; T steps through that). Only a pick moves: what's tracked without one is the course
+ *  (first already) or the top entry with work, and moving it would shuffle the list as the pointer
+ *  moves on its own (the lead, 12-29) */
+function shownOrder(lists, tracked, picked) {
+    const shift = lists.filter(l => l.top), top = lists.filter(l => !l.top && l.c === tracked && l.c.id === picked);
+    return [...shift, ...top, ...lists.filter(l => !l.top && !top.includes(l))];
+}
+
+/** The work list's foot: what the star means, only while something is lit on the map (`lit`, how
+ *  many: between a lecture's examples nothing is), and the key that moves it, with `entries` more
+ *  than one; '' with neither */
+function workListHint(lit, entries) {
+    return [lit > 0 ? '\u2605 lit on the map' : null, entries > 1 ? 'T: track another' : null].filter(Boolean).join(' \u00b7 ');
+}
+
+/** Whether `entity` is at one of `course`'s desks (in reach of a station of its location): at a
+ *  lecture, the `seated:` event (PilotSystem.lecture), and what holds the pointer (trackedOf) */
+const atLectureDesk = (game, entity, course) => Object.values(game.stationMap).some(s => s.type === course.course.location && inReach(entity, s));
+
+/** Whether an example of the lecture `key` in `course` (a course container) is still to come or up at `now` */
+const examplesLeft = (course, key, now) => course.windows.some(x => x.kind === 'example' && x.lecture === key && x.to > now);
+
+/** The player's lecture under way with an example still to come (its line up, not over), or null:
+ *  between its examples it has no rows, so it's off the work list, but it holds the pointer (trackedOf) */
+function lectureOn(game) {
+    const W = game.world;
+    if (!W || !game.courses || !game.player.agent) return null;
+    return game.courses.find(c => playersOwn(game, c.holder) && c.windows.some(w => w.kind === 'attend' && W.now >= w.from && examplesLeft(c, w.key, W.now))) || null;
 }
 
 /** The container the player is tracking (its stations lit: ProjectUISystem.drawNext): the one
- *  picked with T (their Settings' `tracked`, its id) while it's on the work list; else, once
- *  that's done or with none picked, a lecture you can still attend (its line is up from
- *  ATTEND_EARLY before), else the list's top entry; null with nothing on it */
+ *  picked with T (their Settings' `tracked`, its id) while it's on the work list; else a lecture
+ *  under way with an example still to come (lectureOn), while they're at its desks or it's the one
+ *  picked, even between examples, when it's off the list and lights nothing (the lead, 12-29);
+ *  else, once that's done or with none picked, a lecture you can still attend (its line is up from
+ *  ATTEND_EARLY before), else the list's top entry with work in it (not one only waiting on its
+ *  mark); null with nothing on it. While an order waits on your shift, the pointer is on the
+ *  soonest (design/lab-aide.md §4) unless you picked another of the shift's (trackable) */
 function trackedOf(game, lists = workLists(game)) {
-    const picked = game.player.settings.tracked;
-    return (lists.find(l => l.c.id === picked) || lists.find(l => l.rows.some(r => r.window.kind === 'attend'))
-        || lists[0] || { c: null }).c;
+    const picked = game.player.settings.tracked, on = lectureOn(game), can = trackable(lists);
+    const held = on && (on.id === picked || atLectureDesk(game, game.player, on)) ? { c: on } : null;
+    const soonest = lists.find(l => l.top && l.c.order && l.rows.length);
+    const now = l => l.rows.some(r => r.status === 'available' || r.status === 'in-progress');   // (work you can do now)
+    return (can.find(l => l.c.id === picked) || soonest || held || lists.find(l => l.rows.some(r => r.window.kind === 'attend'))
+        || lists.find(now) || lists.find(l => l.rows.length) || { c: null }).c;
 }
 
 /** Where an entity is drawn standing: the bottom-centre of its box, or for a character seated at
  *  work, just behind its seat (animator.seat, the seat's base point, set by AnimationSystem), so
- *  the seat draws over it. Drawing only: position and collision stay with the box */
+ *  the seat draws over it; in a table's chair, just behind the line it's drawn at (`sort`: in
+ *  front of its table, tableSeats). Drawing only: position and collision stay with the box */
 const groundPoint = e => {
     const seat = e.animator && e.animator.seat, stand = e.animator && e.animator.stand;
     if (stand) return { x: stand.x, y: stand.sort };
-    return seat ? { x: seat.x, y: seat.y - 2 } : { x: e.position.x + e.drawWidth / 2, y: e.position.y + e.drawHeight };
+    return seat ? { x: seat.x, y: (seat.sort ?? seat.y) - 2 } : { x: e.position.x + e.drawWidth / 2, y: e.position.y + e.drawHeight };
 };
+
+/** World-space box { x, y, w, h } an entity draws in: its sprite's (spriteBox), else its own box (a
+ *  colour box). What's culled is culled by it, not by the ground line: a wide or tall thing whose
+ *  ground point is far off the view can still reach into it (a building's outside) */
+const drawnBox = e => e.sprite ? spriteBox(e) : { x: e.position.x, y: e.position.y, w: e.drawWidth, h: e.drawHeight };
+
+/** Whether an entity comes and goes (a person, a passer-by, a critter), so it's hidden inside a shut
+ *  building (seenAt); what stands still there is behind the building's outside */
+const mover = e => !!(e.agent || e.passerby || e.critter);
+
+/** The foot point { x, y } (art px in its cell) of someone seated side on in a table's chair (a
+ *  `lap` seat, tableSeats), drawn from the wardrobe's sit sheet: the seat's middle on the chair's
+ *  (params.SIT; its mirror facing west, row 6), the thigh on the seat, moved down by how far in
+ *  front of the seat it's drawn (`sort`), as its ground point is. The crowd's sitters and the named
+ *  alike (CrowdSystem, AnimationSystem) */
+function lapFoot(seat) {
+    const S = params.SIT, mid = (S.seat[0] + S.seat[1]) / 2;
+    return { x: seat.row === 6 ? params.CHAR_CELL - 1 - mid : mid, y: S.thigh + sortLift(seat) };
+}
+
+/** Art px a seat's sitter is drawn in front of it (its `sort` past its y: a table's seat, drawn over
+ *  the table), by which their foot point moves down, so they sit at the seat wherever they sort */
+const sortLift = seat => ((seat.sort ?? seat.y) - seat.y) / params.ART_SCALE;
 
 /** Ground line of anything drawn standing. Draw order is by this. */
 const footY = e => groundPoint(e).y;
 
 /** World-space box { x, y, w, h } an entity's sprite frame is drawn into: its ground point on the
  *  entity's ground point (a mirrored one's mirrored with it, so an off-centre trunk keeps its foot). A box stops at a cut line, so h may be less than the frame's (the draw
- *  takes the frame's top h / ART_SCALE rows): a seated character's sinks SEAT_DROP and is cut at
- *  its seat's base line; a prop with clipY is cut there (the map's top edge trees) */
+ *  takes the frame's top h / ART_SCALE rows): a seated character's sinks SEAT_DROP (or its seat's
+ *  `drop`) and is cut at its seat's cut line, its base line unless it says (a far bench's: the
+ *  table's top; a near bench's, the plank's top edge, 91) (but one
+ *  side on in a table's chair, whole, its foot at lapFoot); a prop
+ *  with clipY is cut there (the map's top edge trees) */
 const spriteBox = e => {
     const s = e.sprite, scale = params.ART_SCALE, g = groundPoint(e);
-    const seat = e.animator && e.animator.seat;
+    const seat = e.animator && e.animator.seat, sunk = seat && !seat.lap;
     const x = Math.round(g.x - (e.flip ? s.frameWidth - s.footX : s.footX) * scale);
     const stand = e.animator && e.animator.stand;       // on a platform: feet on its stand point
-    const y = Math.round((stand ? stand.y : g.y + (seat ? params.SEAT_DROP * scale : 0)) - s.footY * scale);
-    const full = s.frameHeight * scale, cut = seat ? seat.y : e.clipY;
+    const y = Math.round((stand ? stand.y : g.y + (sunk ? (seat.drop ?? params.SEAT_DROP) * scale : 0)) - s.footY * scale);
+    const full = s.frameHeight * scale, cut = sunk ? seat.cut ?? seat.y : seat ? undefined : e.clipY;
     const h = cut === undefined ? full : Math.max(0, Math.min(full, Math.floor((cut - y) / scale) * scale));
     return { x, y, w: s.frameWidth * scale, h };
 };
 
 /** World y of the top of what an entity draws: the head for a sprite (CHAR_HEAD_Y art px below
- *  its frame's top, so it sinks with a seated figure), the box otherwise. A name tag, a speech
- *  bubble and a task prompt stack up from here, over the figure, never across it */
-const headTop = e => e.sprite && e.sprite.image ? spriteBox(e).y + params.CHAR_HEAD_Y * params.ART_SCALE : e.position.y;
+ *  its frame's top, so it sinks with a seated figure; seated, SIT.head above the hair of the frame
+ *  drawn: frameTop), the box otherwise. A name tag, the asker's mark, a speech bubble and a task
+ *  prompt stack up from here, over the figure, never across it */
+const headTop = e => !(e.sprite && e.sprite.image) ? e.position.y
+    : spriteBox(e).y + (seatedDrawn(e) ? frameTop(e.sprite) - params.SIT.head : params.CHAR_HEAD_Y) * params.ART_SCALE;
+
+/** Whether someone is drawn seated: a named person in a seat (their animator's), or the crowd's
+ *  body come to a chair (its spot one to sit at, no way left to walk: CrowdSystem) */
+const seatedDrawn = e => !!(e.animator && e.animator.seat) || !!(e.passerby && !e.passerby.way && e.passerby.spot && e.passerby.spot.sit);
+
+/** The first art row of a sprite's frame now with anything drawn in it (its hair, for a person),
+ *  read from the sheet once per frame and kept; CHAR_HEAD_Y while the sheet isn't loaded */
+const FRAME_TOPS = new WeakMap();
+function frameTop(s) {
+    const img = s.image;
+    if (!(img.width > 0)) return params.CHAR_HEAD_Y;
+    if (!FRAME_TOPS.has(img)) FRAME_TOPS.set(img, new Map());
+    const tops = FRAME_TOPS.get(img), key = `${s.frameX},${s.frameY}`;
+    if (!tops.has(key)) {
+        const c = frameTop.canvas = frameTop.canvas || document.createElement('canvas'), w = s.frameWidth, h = s.frameHeight;
+        c.width = w; c.height = h;
+        const cx = c.getContext('2d', { willReadFrequently: true });
+        cx.clearRect(0, 0, w, h);
+        cx.drawImage(img, s.frameX, s.frameY, w, h, 0, 0, w, h);
+        const a = cx.getImageData(0, 0, w, h).data;
+        let top = 0;
+        while (top < h - 1 && !a.slice(top * w * 4, (top + 1) * w * 4).some((v, i) => i % 4 === 3 && v > 0)) top++;
+        tops.set(key, top);
+    }
+    return tops.get(key);
+}
 
 /** A person's collider: their feet (params.MOVE.FEET) */
 const feetCollider = () => { const F = params.MOVE.FEET; return new Collider(F.w, F.h, F.x, F.y); };
@@ -1182,29 +2083,76 @@ const feetCollider = () => { const F = params.MOVE.FEET; return new Collider(F.w
 const colliderBox = (e, x = e.position.x, y = e.position.y) =>
     ({ x: x + e.collider.offsetX, y: y + e.collider.offsetY, w: e.collider.width, h: e.collider.height });
 
+/** Who else sits at a seat now, or null: one person to a seat, whoever got there first (the lead,
+ *  12-28). A map station's seat is the one in its cell (game.seats, where its worker is drawn), a
+ *  seat of game.readSeats its own; someone sits in it who is seated there (seatOf), the crowd
+ *  included. A table station with side-on chairs (game.tableChairs: a café two-top) is taken only
+ *  when someone else sits in every chair (the one in its first), and only to someone who sits side
+ *  on (sitsSideOn); to anyone else it holds any, as a station with no seat in its cell does (a
+ *  table the study group works round) */
+function sitterAt(game, place, self) {
+    const station = game.stationMap && game.stationMap[place.id] === place;
+    const chairs = station && game.tableChairs.get(place.id);
+    const sitter = seat => game.entities.find(e => e !== self && e.position && sameSeat(seatOf(game, e), seat)) || null;
+    if (chairs) return self && !sitsSideOn(self) ? null : chairs.every(sitter) ? sitter(chairs[0]) : null;
+    const seat = station ? game.seats.get(`${Math.floor(place.x / 64)},${Math.floor(place.y / 64)}`) : place;
+    return !seat ? null : sitter(seat);
+}
+
+/** Whether two seats ({ x, y }, or null) are the same one */
+const sameSeat = (a, b) => !!a && !!b && a.x === b.x && a.y === b.y;
+
+/** The middle of a person's body where it's drawn: in their seat if they're seated (seatOf), their
+ *  feet on it, though their feet box stopped off it; else their draw box's middle. What E reaches
+ *  them at (interactTarget), so they're talked to where they're seen */
+function drawnCentre(game, e) {
+    const seat = seatOf(game, e), F = params.MOVE.FEET;
+    return seat ? { x: seat.x, y: seat.y - 2 - (F.y + F.h) + e.drawHeight / 2 } : { x: e.position.x + e.drawWidth / 2, y: e.position.y + e.drawHeight / 2 };
+}
+
+/** The box a seated person stops the player with (settledBox): their feet (MOVE.FEET's size) on
+ *  the seat, 2 px above its base, where they're drawn, and MOVE.BELOW_SEAT px more below them */
+function seatBox(seat) {
+    const F = params.MOVE.FEET;
+    return { x: seat.x - F.w / 2, y: seat.y - 2 - F.h, w: F.w, h: F.h + params.MOVE.BELOW_SEAT };
+}
+
 /** What E acts on this frame: of everything in the player's reach (the work station
- *  TaskInteractionSystem found, shops and the registration desk, a notice board, the bed, people), the one the player faces wins (within
+ *  TaskInteractionSystem found, shops and the registration desk, a notice board, the bed, people), the
+ *  shift's work first, then someone asking you what's answered by talking (smallAsked, ASKING), then the one the player faces (within
  *  about 45 degrees of its facing), then a station, shop or bed over someone to talk to, then the
- *  nearest. { kind: 'station' | 'shop' | 'desk' | 'notice' | 'bed' | 'npc', station | entity, dist } or null */
+ *  nearest. A station or shop with something to do there now takes the place of talking to whoever
+ *  serves it from the other side (serverOf: Marriott across the office desk, Dani behind the café
+ *  counter); with nothing to do there, E talks to them as before (the lead, 12-28).
+ *  { kind: 'station' | 'shop' | 'desk' | 'notice' | 'bed' | 'npc', station | entity, dist } or null */
 function interactTarget(game, workNear) {
     const player = game.player;
     if (!player) return null;
     const c = { x: player.position.x + player.drawWidth / 2, y: player.position.y + player.drawHeight / 2 };
-    const reach = (kind, at, ref) => { const dist = getDistance(c, at); return dist < params.INTERACT_RADIUS ? { kind, ...ref, at, dist } : null; };
+    const reach = (kind, at, ref, r = params.INTERACT_RADIUS) => { const dist = getDistance(c, at); return dist < r ? { kind, ...ref, at, dist } : null; };
     const stations = Object.values(game.stationMap || {});
     const bed = game.stationMap && game.stationMap.bed;
-    const found = [
-        workNear && reach('station', workNear.station, { station: workNear.station }),
-        ...stations.filter(s => SHOP_CATALOGS[s.type]).map(s => reach('shop', s, { station: s })),
+    // (a seat that's someone else's offers them, to talk to, not its work: `taken`, seatFor's;
+    // where none is free, its work, so E joins the line)
+    let found = [
+        workNear && !workNear.taken && reach('station', workNear.station, { station: workNear.station, work: workNear.work }, reachOf(workNear.station)),
+        ...stations.filter(s => SHOP_CATALOGS[s.type] && shopShown(game, s.type)).map(s => reach('shop', s, { station: s })),
         ...stations.filter(s => s.type === 'registration-desk').map(s => reach('desk', s, { station: s })),
         ...stations.filter(s => s.type === 'notice-board').map(s => reach('notice', s, { station: s })),
         bed && reach('bed', bed, { station: bed }),
-        ...game.entities.filter(e => e.npc && e.agent && e.position)
-            .map(e => reach('npc', { x: e.position.x + e.drawWidth / 2, y: e.position.y + e.drawHeight / 2 }, { entity: e })),
+        ...game.people.filter(e => e.npc && e.agent && e.position).map(e => reach('npc', drawnCentre(game, e), { entity: e }, reachOf(seatStation(game, e)))),   // (91) across a table from their seat
     ].filter(Boolean);
+    // (the work station in reach is here only with something offered now, done there if it's open)
+    const now = t => t.kind === 'shop' ? shopOpen(game, t.station.type) : t.kind === 'station' && stationOpen(game, t.station);
+    const serving = new Set(found.filter(t => t.kind !== 'npc' && now(t)).map(t => serverOf(game, t.station)).filter(Boolean));
+    if (serving.size) found = found.filter(t => !(t.kind === 'npc' && serving.has(t.entity)));
     const f = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[player.facing && player.facing.direction] || [0, 1];
     const faced = t => t.dist > 0 && ((t.at.x - c.x) * f[0] + (t.at.y - c.y) * f[1]) / t.dist > 0.7;   // underfoot isn't faced
-    const rank = t => (faced(t) ? 0 : 2) + (t.kind === 'npc' ? 1 : 0);
+    // (91) someone asking you a thing answered only by talking (a night's question, smallAsked; a
+    // standing ask, ASKING) comes next, whichever way you face: Alex's question from your seat between
+    // them, not Dr. Chebib's talk beside you (the tester, 1-1: facing any way, E went to Chebib, and the question lapsed)
+    const asking = t => t.kind === 'npc' && (!!smallAsked(game, t.entity) || ASKING.some(asks => asks(game, t.entity)));
+    const rank = t => t.work ? -1 : asking(t) ? -0.5 : (faced(t) ? 0 : 2) + (t.kind === 'npc' ? 1 : 0);   // (the shift's work outranks facing: stationsInReach's `work`)
     found.sort((a, b) => rank(a) - rank(b) || a.dist - b.dist);
     return found[0] || null;
 }
@@ -1328,12 +2276,33 @@ const daysHold = (days, clock) => [].concat(days).some(t => t === 'wk1' ? clock.
 const sceneCast = scene => [...new Set(scene.steps.flatMap(Object.keys))];
 /** Whether a small scene's window is open now: one of its days, between its from and to */
 const sceneOpen = (scene, clock) => daysHold(scene.days, clock) && clock.gameMinute >= scene.from && clock.gameMinute < scene.to;
+/** A gig at a station (by id, of the level's `stations`) on each of `days`, from `from` to `to`, in
+ *  `pose`: at its cell */
+const stationGigs = (stations, id, days, from, to, pose) => dayNumbers(days).map(day => ({ day, from, to, ...stationGig(stations, id, pose) }));
+/** A gig's place at a station: its cell, the pose it's had in, and the station, whose table's chairs
+ *  it's seated in if it has them (workSeat) */
+function stationGig(stations, id, pose) {
+    const at = stations.find(st => st.id === id);
+    return { at: { x: Math.floor(at.x / 64) * 64, y: Math.floor(at.y / 64) * 64 }, pose, station: id };
+}
 /** The gigs the small scenes bring someone to (each scene that `comes` for them): on each of its
  *  days, over its window, standing at its station's cell. `stations`: the level's */
-const sceneGigs = (name, stations) => params.SCENES.LIST.filter(s => (s.comes || []).includes(name)).flatMap(s => {
-    const at = stations.find(st => st.id === s.at);
-    return dayNumbers(s.days).map(day => ({ day, from: s.from, to: s.to, at: { x: Math.floor(at.x / 64) * 64, y: Math.floor(at.y / 64) * 64 }, pose: 'idle' }));
-});
+const sceneGigs = (name, stations) => params.SCENES.LIST.filter(s => (s.comes || []).includes(name))
+    .flatMap(s => stationGigs(stations, s.at, s.days, s.from, s.to, 'idle'));
+/** (71c) Someone's gigs at the professors' coffee (params.CAFE.COFFEE): at their seat on its days,
+ *  from their time to its end; none if they're not of it */
+const coffeeGigs = (name, stations) => {
+    const C = params.CAFE.COFFEE, me = C.who[name];
+    return me ? stationGigs(stations, me.at, C.days, me.from, C.to, C.pose) : [];
+};
+/** (90a) Someone's gigs at the nights of friends (a job's CAST: karaoke's, params.JOBS): at their
+ *  station on each night's day of the week, over its window, or (90c) each of theirs `from` and
+ *  `to` minutes from its start, in its ON_WEEKS only (Seattle's); none if they're of none */
+const nightGigs = (name, stations) => Object.values(params.JOBS).filter(J => J.CAST && J.CAST[name]).flatMap(J => J.SLOTS.flatMap(s =>
+    [].concat(J.CAST[name]).map(c => ({ day: s.day, from: s.from + (c.from ?? 0), to: c.to === undefined ? s.to : s.from + c.to,
+                                        ...(J.ON_WEEKS ? { weeks: J.ON_WEEKS } : {}), ...stationGig(stations, c.at, c.pose) }))));
+/** Everyone's gigs that come from the params: the small scenes', the professors' coffee and the nights of friends */
+const castGigs = (name, stations) => [...sceneGigs(name, stations), ...coffeeGigs(name, stations), ...nightGigs(name, stations)];
 
 /** The clock as one absolute game minute (week 1, day 1, 6:00 is 0): the core's time, the world's
  *  `now` and every container window. A day is params.COURSES.DAY_MINUTES of them */
@@ -1344,6 +2313,10 @@ const minuteParts = m => {
     const D = params.COURSES.DAY_MINUTES, days = Math.floor(m / D);
     return { week: Math.floor(days / 7) + 1, day: days % 7 + 1, minute: m - days * D };
 };
+
+/** The clock at an absolute game minute: a clock's fields and day name, for what reads the clock
+ *  at a minute not now (a skip's minutes: crowdRoomCount) */
+const clockAt = m => { const p = minuteParts(m); return Object.assign(Object.create(ClockSystem.prototype), { week: p.week, day: p.day, gameMinute: p.minute }); };
 
 /** An hour as the HUD reads it: 17.5 → "5:30 PM", 25 → "1:00 AM" */
 const timeOfDay = hour => {
@@ -1500,6 +2473,19 @@ class KeyEdge {
         return !!(gameKeys &&
             (gameKeys[key] || gameKeys[key.toLowerCase()] || gameKeys[key.toUpperCase()]));
     }
+
+    // What's down at the frame's end, looked at or not (seeKeys)
+    see(gameKeys) {
+        for (const k of new Set([...Object.keys(this._prev), ...Object.keys(gameKeys || {})])) this._prev[k] = this.held(k, gameKeys);
+    }
+}
+
+// Every key edge of a game's systems told what's down at each frame's end and as a game is loaded,
+// whether its system looked that frame or not: a press is a press only on the frame it's made, so the
+// key that closes one panel can't also open, answer or skip the next (the tester, 12-31: the Esc that
+// closed Registration skipped Jordan's room key), and a key held through a load isn't one
+function seeKeys(game) {
+    for (const s of game.systems) for (const v of Object.values(s)) if (v instanceof KeyEdge) v.see(game.keys);
 }
 
 /** Convert a quality-fraction to a letter grade (a work's quality over its target) */
@@ -1592,6 +2578,15 @@ const TEXT_LINE = FONT.line * params.ART_SCALE;    // px from one line of text t
 const BUBBLE_PAD  = 6;                              // px either side of a speech bubble's text
 const BUBBLE_TAIL = 12;                             // px a speech bubble's tail reaches below it
 const BUBBLE_WIDTH = 360;                           // px of text a speech bubble's line holds before it wraps
+/** (91) A speech bubble's box for `text` (its lines, wrapped; w, h with its tail), or a written
+ *  line's, a note on the notebook's page (UI_FRAMES.notebook): its text past the margin, a line
+ *  to every other rule, as the pilot's notes panel lays its rows (ProjectUISystem), no tail */
+function bubbleBox(text, written = false) {
+    const lines = wrapText(text, BUBBLE_WIDTH, 'note'), wide = Math.max(...lines.map(l => textWidth(l, 'note'))), k = params.ART_SCALE;
+    if (!written) return { lines, w: wide + 2 * BUBBLE_PAD, h: lines.length * TEXT_LINE + BUBBLE_TAIL, body: lines.length * TEXT_LINE };
+    const F = UI_FRAMES.notebook, row = 12 * k;
+    return { lines, w: wide + (F.l + 2 + F.r + 2) * k, h: (F.t + F.b) * k + lines.length * row, body: (F.t + F.b) * k + lines.length * row, row, left: (F.l + 2) * k, top: F.t * k };
+}
 
 // The styles the sites name. Every style draws the one font at ART_SCALE (no second size: ART.md
 // §2); titles (panel and HUD titles, the clock) are set apart by a 1 art px drop shadow, their
@@ -1876,20 +2871,23 @@ const ICONS = {
         arrow_left_selected: 42, arrow_right_selected: 43, arrow_left_pressed: 44,
         arrow_right_pressed: 45, now_caret: 46,
         continue: { at: 47, frames: 2, fps: 2 }, marker: { at: 49, frames: 2, fps: 2 }, running: { at: 51, frames: 3, fps: 4 },
-        // The CS 101 pilot's: a glyph for each of PILOT.KINDS, the bug readout's states, its items,
+        // The CS 101 pilot's: a glyph for each of CS 101's KINDS, the bug readout's states, its items,
         // a difficulty's pips, and the notebook bars' min and target ticks
         kind_variables: 54, kind_conditionals: 55, kind_loops: 56, kind_functions: 57,
+        kind_summaries: 71, kind_probability: 72, kind_sampling: 73, kind_inference: 74,   // Stats 101's
         bug_unknown: 58, bug_range: 59, bug_found: 60, bug_fixed: 61,
         it_printout: 62, it_floppy: 63, it_library_book: 64, it_practice_exam: 65, it_extension_slip: 66,
         pip_on: 67, pip_off: 68, mark_min: 69, mark_target: 70,
+        asker: 75,                  // over the head of someone waiting on an order (CONTENT §3)
     },
 };
 
 // The one dialogue box, for NPC talk and scene lines alike (audit #22): bottom centre of the
 // screen, the speaker's portrait (frame 0 of their strip, 64 art px) at its left, their name on a
 // plate tinted by their colour over its top edge, the line word-wrapped beside the portrait, and
-// a footer: the choices on the left, the hint on the right with the continue arrow when there's
-// more. `d` is { name, color, text, choices: [{ key, label }], hint, more }
+// a footer: the choices on the left (one `off`, greyed; too long to fit beside the hint, each on a
+// line of its own above it), the hint on the right with the continue arrow when there's more. `d`
+// is { name, color, text, choices: [{ key, label, off }], hint, more }
 const DIALOGUE = { w: 600, h: 168, margin: 28, pad: 16, portrait: 64 };
 function drawDialogue(ctx, W, H, d, time) {
     const k = params.ART_SCALE, ink = PANEL_LOOKS.talk.ink, { pad } = DIALOGUE;
@@ -1917,11 +2915,18 @@ function drawDialogue(ctx, W, H, d, time) {
 
     // Footer
     const fy = y + DIALOGUE.h - 12;
-    if (d.choices) {
-        ctx.fillStyle = ink.dim;
-        drawText(ctx, d.choices.map(c => `[${c.key.toUpperCase()}] ${c.label}`).join('    '), tx, fy, 'text');
-    }
     const arrow = d.more ? ICON_SIZE : 0;
+    if (d.choices) {
+        const texts = d.choices.map(c => `[${c.key.toUpperCase()}] ${c.label}`), gap = textWidth('    ', 'text');
+        const room = x + DIALOGUE.w - pad - arrow - textWidth(d.hint || '', 'note') - gap - tx;
+        const inline = texts.reduce((w, t) => w + textWidth(t, 'text') + gap, -gap) <= room;
+        let cx = tx;
+        d.choices.forEach((c, i) => {
+            ctx.fillStyle = c.off ? ink.faint : ink.dim;
+            if (inline) { drawText(ctx, texts[i], cx, fy, 'text'); cx += textWidth(texts[i], 'text') + gap; }
+            else drawText(ctx, texts[i], tx, fy - (texts.length - i) * TEXT_LINE, 'text');
+        });
+    }
     ctx.fillStyle = ink.hint;
     drawText(ctx, d.hint, x + DIALOGUE.w - pad - arrow, fy, 'note', ink.hint, 'right');
     ctx.textAlign = 'left';
@@ -1960,9 +2965,6 @@ function streetDoors(level, b) {
     return back.length ? { cols: back, row: b.row, front: false } : null;
 }
 
-/** Where a building shows its name: { name, x, y, door } with x, y the text's point and door the
- *  door cell's centre: below its street doors (their middle, for double doors), or above a
- *  north-facing one's wall; none for a building without doors */
 /** A home's name plate from its residents' names: a doctor by surname, anyone else by first name
  *  unless another character (`everyone`, the player included) shares it, then by surname; in the
  *  possessive ("Marriott's", "Sam & Travis's"). A home no one lives in reads "Vacant" */
@@ -1974,12 +2976,16 @@ function homePlate(names, everyone) {
     return `${names.map(short).join(' & ')}'s`;
 }
 
+/** Where a building shows its name: { name, x, y, door } with x, y the text's point and door the
+ *  door cell's centre, where it's near: below its street doors (their middle, for double doors);
+ *  for a north-facing one, whose doors are under its roof, above its hood, near the hood's top
+ *  (hoodTop); none for a building without doors */
 function buildingSign(level, b, name = b.name) {
     const ts = level.tileSize, d = streetDoors(level, b);
     if (!d) return null;
     const x = (d.cols[0] + d.cols[d.cols.length - 1] + 1) / 2 * ts;
-    return { name, x, y: d.front ? (d.row + 1) * ts + 14 : d.row * ts - 6,
-             door: { x, y: (d.row + 0.5) * ts } };
+    return { name, x, y: d.front ? (d.row + 1) * ts + 14 : hoodTop(level, b) - 6,
+             door: { x, y: d.front ? (d.row + 0.5) * ts : hoodTop(level, b) } };
 }
 
 // ── The systems core (design/systems-core.md; core/) ───────────────────────────────────────────
@@ -2079,6 +3085,12 @@ function zoneTag(world, agent, task) {
     if (!task.skill) return null;
     const key = zoneOf(skillFor(world, agent, task), task.difficulty);
     return { key, ...params.CORE.ZONE.bands[key] };
+}
+
+/** A work list row's zone tag (zoneTag), or null on a row that can't be worked now: locked, ahead,
+ *  or closed (whose note, till when, takes the tag's room) */
+function rowTag(world, agent, r) {
+    return ['locked', 'ahead', 'closed'].includes(r.status) ? null : zoneTag(world, agent, r.task);
 }
 
 /** The learning tent at gap g = s − d in points (params.CORE.TENT, its marks in chunks): its height

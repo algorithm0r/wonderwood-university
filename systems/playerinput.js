@@ -32,7 +32,7 @@ class PlayerInputSystem {
 
         // T tracks the work list's next entry (its next stations lit on the map: trackedOf)
         if (this.keys.tap('t', game.keys) && game.courses) {
-            const lists = workLists(game), at = lists.findIndex(l => l.c === trackedOf(game, lists));
+            const all = workLists(game), lists = trackable(all), at = lists.findIndex(l => l.c === trackedOf(game, all));   // (not work only waiting on its mark; on shift with an order waiting, the shift's own)
             if (lists.length) {
                 const c = lists[(at + 1) % lists.length].c;
                 game.player.settings.tracked = c.id;   // saved on the player

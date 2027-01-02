@@ -7,7 +7,7 @@
 //   it, E renames it, X exports it to a file, Delete deletes it (pressed twice); I imports a file
 //   as a named save;
 // - cheats, each through the same transitions as play:
-//   H skips to the next hour and N to the alarm tomorrow: the game's own loop runs the skip a slice
+//   H skips to the next hour and N to the alarm (nextAlarm): the game's own loop runs the skip a slice
 //     a frame (game.skip; setup.js, skipFrame), the printer, the borrowers and everyone moving as
 //     they would have and the clock advancing itself, with the world drawn behind the skip's
 //     progress (where it's going, where it is now, a bar). Keys do nothing while it runs but Esc,
@@ -30,8 +30,8 @@ class DevPanelSystem {
     }
 
     update(deltaTime, game) {
-        if (game.skip) {                                  // a skip under way: its progress, and Esc stops it
-            if (this.keys.tap('Escape', game.keys)) {
+        if (game.skip) {                                  // a skip under way: its progress, and Esc stops it (not a trip's: you're on the bus)
+            if (!game.skip.trip && this.keys.tap('Escape', game.keys)) {
                 game.skip = null;
                 notify(game, `Skip stopped at ${dayTimeText(clockMinute(game.clock))}`);
             } else return this.drawSkip(game, game.skip);
@@ -78,7 +78,7 @@ class DevPanelSystem {
         if (tap('i')) importSave((save, name) => { writeSave(freeName(name), save); notify(game, `Imported: ${name}`); });
         const skip = to => { game.skip = { from: clockMinute(game.clock), to, done: g => `Skipped to ${dayTimeText(clockMinute(g.clock))}` }; };
         if (tap('h')) skip(nextHour(game));
-        if (tap('n')) skip(alarmTomorrow(game));
+        if (tap('n')) skip(nextAlarm(game));
         if (tap('g')) { const s = goToTarget(game); notify(game, s ? `At ${s.name}` : 'No target to go to'); }
         if (tap('r')) { const ti = game.systems.find(x => x instanceof TaskInteractionSystem); if (!ti.finishNow(game)) notify(game, 'No run to finish'); }
         if (tap('k')) { const kinds = notesToTarget(game); notify(game, kinds.length ? `Notes at target: ${kinds.join(', ')}` : 'No notes below target'); }
@@ -90,7 +90,9 @@ class DevPanelSystem {
     drawSkip(game, s) {
         const ctx = game.ctx, W = ctx.canvas.width, ink = PANEL_LOOKS.sheet.ink, line = TEXT_LINE + 6;
         const now = clockMinute(game.clock), done = Math.min(1, Math.max(0, (now - s.from) / Math.max(1, s.to - s.from)));
-        const pw = Math.min(420, W - 40), ph = 4 * line + 28, px = Math.floor((W - pw) / 2), py = 96;
+        // (90c) what the skip is, if it says (`card`: Seattle's bus), in the card under its bar
+        const card = s.card ? wrapText(s.card, Math.min(420, W - 40) - 48, 'note') : [];
+        const pw = Math.min(420, W - 40), ph = 4 * line + 28 + (card.length ? card.length * TEXT_LINE + 10 : 0), px = Math.floor((W - pw) / 2), py = 96;
         drawPanel(ctx, 'sheet', px, py, pw, ph);
         ctx.textAlign = 'center';
         drawText(ctx, `Skipping to ${dayTimeText(s.to)}`, px + pw / 2, py + 28, 'headingBold', ink.title);
@@ -98,7 +100,8 @@ class DevPanelSystem {
         const bx = px + 24, by = py + 28 + line + 14, bw = pw - 48, bh = 10;
         ctx.fillStyle = ink.rule; ctx.fillRect(bx, by, bw, bh);
         ctx.fillStyle = ink.title; ctx.fillRect(bx, by, Math.round(bw * done), bh);
-        drawText(ctx, 'Esc stop', px + pw / 2, py + ph - 14, 'note', ink.hint);
+        card.forEach((l, i) => drawText(ctx, l, px + pw / 2, by + bh + 24 + i * TEXT_LINE, 'note', ink.text));
+        if (!s.trip) drawText(ctx, 'Esc stop', px + pw / 2, py + ph - 14, 'note', ink.hint);
         ctx.textAlign = 'left';
     }
 
@@ -131,7 +134,7 @@ class DevPanelSystem {
         y += 8;
         drawText(ctx, 'CHEATS', px + 16, y, 'note', ink.dim);
         y += line;
-        for (const [key, what] of [['H', 'Skip to the next hour'], ['N', `Skip to the alarm tomorrow (${game.player.settings.alarm} AM)`],
+        for (const [key, what] of [['H', 'Skip to the next hour'], ['N', `Skip to the alarm (${dayTimeText(nextAlarm(game))})`],
                                    ['G', 'Go to the target'], ['R', 'Finish the run'], ['K', 'Notes to target']]) {
             drawText(ctx, `${key}  ${what}`, px + 16, y, 'body', ink.text);
             y += line;

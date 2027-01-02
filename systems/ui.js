@@ -110,10 +110,9 @@ class UISystem {
     // its steps as pips, the level as a number, and "muted: M" while it's off (and at Begin, if it
     // starts muted: MusicSystem.start)
     drawVolume(ctx, game, W) {
-        const m = game.music;
-        if (!m || !(m.shown > 0)) return;
-        const n = params.MUSIC.VOLUME_STEPS, label = `Music ${m.volume}/${n}${m.muted ? ' (muted: M)' : ''}`;
-        const pip = 8, w = textWidth(label, 'textBold') + 16 + n * (pip + 2) + 8, x = Math.round(W / 2 - w / 2), y = UI_HEIGHT + 12;
+        const m = game.music, chip = topChips(game, W).find(c => c.label);   // (where the labels over people keep out from)
+        if (!chip) return;
+        const n = params.MUSIC.VOLUME_STEPS, pip = params.MUSIC.PIP, { label, x, w } = chip, y = UI_HEIGHT + chip.y;
         ctx.globalAlpha = Math.min(1, m.shown * 2);
         drawPanel(ctx, 'chip', x, y, w, ICON_SIZE);
         ctx.fillStyle = PANEL_LOOKS.chip.ink.text;
@@ -357,7 +356,8 @@ class UISystem {
     drawNpcDialogue(ctx, dialogue, W, H, game) {
         const more = dialogue.lineIndex < dialogue.lines.length - 1;
         drawDialogue(ctx, W, H, { name: dialogue.name, color: dialogue.color, text: dialogue.lines[dialogue.lineIndex] || '',
-                                  hint: more ? 'E \u2014 continue' : 'E \u2014 close', more, choices: dialogue.choices }, game.animTime);
+                                  hint: more ? 'E \u2014 continue' : 'E \u2014 close', more,
+                                  choices: dialogue.lineIndex >= (dialogue.answersFrom || 0) ? dialogue.choices : null }, game.animTime);
     }
 
     // One skill: its icon at x, y (the row's top), its name, a bar toward its next chunk and its points

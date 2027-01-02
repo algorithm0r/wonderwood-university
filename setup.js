@@ -24,6 +24,7 @@ function queueGameArt(assets) {
     }
     for (const file of wardrobeFiles()) assets.queueDownload(file);   // the wardrobe's layers (entities/wardrobe.js)
     assets.queueDownload(UI_FRAMES.image);
+    assets.queueDownload(params.CAFE.MUG.image);   // the café's mugs (mugOf)
     assets.queueDownload(ICONS.image);
     assets.queueDownload(FONT.image);
     for (const image of Object.values(FLOOR_VARIANTS.sheets)) assets.queueDownload(image);
@@ -35,7 +36,12 @@ function queueGameArt(assets) {
         assets.queueDownload(kit.image);
         for (const image of seasonalImages(kit.windows)) assets.queueDownload(image);   // and at night
         if (kit.doors) assets.queueDownload(kit.doors.image);
+        if (kit.doorway) assets.queueDownload(kit.doorway.image);   // its doorways from inside
+        for (const image of [...seasonalImages(kit.roof), ...(kit.hood ? [...seasonalImages(kit.hood), kit.hood.glow] : []), kit.windows.litGlow])
+            if (image) assets.queueDownload(image);   // its outside's roof, hoods and lit glass
     }
+    for (const card of Object.values(DOOR_CARD)) assets.queueDownload(card);
+    for (const path of new Set(Object.values(FRONT_MARKS).flat().flatMap(m => [m.image, m.glow]).filter(Boolean))) assets.queueDownload(path);   // the marks
 }
 
 // A level's world, built on a game once its art is loaded: the level is the game's current one
@@ -65,6 +71,7 @@ function setUpLevel(game, level) {
     // ones fade while they hide the player (RenderSystem). SeasonSystem dresses them for the look,
     // and lays the street's decals for the season beside them (game.decals, game.loopingProps)
     game.props      = specs.map(p => createProp(game, p));
+    game.tops       = game.props.filter(p => PROP_TYPES[p.propType].top).map(p => createTop(game, p));   // drawn over who sits at them
     game.solidProps = [...kitWalls, ...game.props.filter(p => p.collider)];
     game.overheads  = game.props.filter(p => p.overhead);
     // Every seat (a chair or stool someone may sit in), by the cell its base is in: whoever works
@@ -73,10 +80,25 @@ function setUpLevel(game, level) {
         const x = p.position.x + p.drawWidth / 2, y = p.position.y + p.drawHeight;
         return [`${Math.floor(x / 64)},${Math.floor(y / 64)}`, { x, y }];
     }));
+    // The side-on chairs at each table station (its table names the station, its `seats` seen side
+    // on, `lap`: the café's two-tops; tableSeats), by station id: whoever works there sits in one,
+    // and who holds which (game.chairsHeld, tableChair) is kept while they sit, never saved
+    game.tableChairs = new Map(level.stations.map(s => [s.id, tableSeats(game, game.props.filter(p => p.station === s.id)).filter(c => c.lap)])
+        .filter(([, chairs]) => chairs.length));
+    // (71c) a table's seat that's a station's own (its `stations`: the communal bench), seen from
+    // behind, is the seat of that station's cell: whoever works there sits on it, as in a chair
+    for (const s of tableSeats(game).filter(s => s.station && !s.lap)) {
+        const st = level.stations.find(x => x.id === s.station);
+        if (st) game.seats.set(`${Math.floor(st.x / 64)},${Math.floor(st.y / 64)}`, s);
+    }
+    game.chairsHeld = new Map();
     indexSolids(game);
     game.walkable = walkableGrid(level, game.solidProps);
     // Each building's back wall, which fades as one while the player is behind it (RenderSystem)
     game.backWalls = level.buildings.map(b => backWall(game, b));
+    // Each building's outside, shut but the one the player is in (RenderSystem), its front windows
+    // moved out from behind what stands in front of them (kitWindows); a view only
+    game.outsides = level.buildings.map(b => kitOutside(game, b, kitWindows(level, b, inks, true)));
     game.rooms    = roomGrid(level);
     // Every platform's stand point (the stage), by the walkable cell nearest it: whoever works at
     // that cell is drawn standing on the platform, sorting just after it (AnimationSystem)
@@ -150,7 +172,9 @@ function stepGame(game, dt, frames = 1, draw = true) {
         for (let i = 0; i < frames; i++) {
             game.clockTick = dt;
             for (const s of transitions) s.update(dt, game);
+            seeKeys(game);
             game.entities = game.entities.filter(e => !e.removeFromWorld);
+            game.people = game.people.filter(e => !e.removeFromWorld);
         }
         return;
     }
@@ -180,18 +204,25 @@ function skipTo(game, minute, max = 100000) {
 // panel's H and N): while game.skip is { from, to, done }, each of the loop's frames is skip frames
 // (skipStep, the same ones skipTo runs, so it lands in the same game) for params.DEV.SKIP_MS ms or to
 // the minute `to`, then the views (`static view = true`) draw it. At `to` the skip ends, and
-// done(game) is its toast
+// done(game) is its toast, if it gives one. A `trip` (Seattle's bus) isn't stopped (DevPanelSystem)
 function skipFrame(game) {
     const s = game.skip, until = performance.now() + params.DEV.SKIP_MS;
     while (clockMinute(game.clock) < s.to && performance.now() < until) skipStep(game);
-    if (clockMinute(game.clock) >= s.to) { game.skip = null; notify(game, s.done(game)); }
+    if (clockMinute(game.clock) >= s.to) { game.skip = null; const t = s.done(game); if (t) notify(game, t); }
     for (const v of game.systems) if (v.constructor.view) v.update(game.clockTick, game);
 }
 
 // An absolute game minute as a day and a time: "Tue 7:00 AM"
 const dayTimeText = m => `${DAY_NAMES[minuteParts(m).day - 1]} ${clockText(m)}`;
 
-// The next hour on the clock, and tomorrow at the player's alarm, as absolute game minutes
+// The next hour on the clock, as an absolute game minute
 const nextHour = game => { const now = clockMinute(game.clock); return now - now % 60 + 60; };
-const alarmTomorrow = game => ((game.clock.week - 1) * 7 + game.clock.day) * params.COURSES.DAY_MINUTES
-    + (game.player.settings.alarm - DAY_START_HOUR) * 60;
+
+// The next time the player's alarm hour comes round, as an absolute game minute: today's, if it's
+// still to come, else tomorrow's. Where the bed wakes you, the hours its summary promises, and the
+// dev panel's N, all by this (the lead, 12-31: to bed at 6:04 AM with the alarm at 8, the summary
+// promised 1.9 h and you woke the next day at 8)
+function nextAlarm(game) {
+    const now = clockMinute(game.clock), today = now - game.clock.gameMinute + (game.player.settings.alarm - DAY_START_HOUR) * 60;
+    return today > now ? today : today + params.COURSES.DAY_MINUTES;
+}

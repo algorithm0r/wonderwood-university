@@ -5,7 +5,7 @@
 // timer. What they're doing, where they've arrived, their route and the goal it was found for, and
 // an escort are their live state, saved apart (NPCState).
 class NPC {
-    constructor(speed = 80) {
+    constructor(speed = params.NPC.SPEED) {
         this.speed = speed;
 
         // Definition
@@ -20,6 +20,7 @@ class NPC {
         this.wanderTimer = 0;        // s until a wanderer (no home or work) picks a direction
         this.commute     = null;     // game-minutes home → work; NPCSystem sets it on first use
         this.gig         = null;     // the gig on now (gigOf), each frame
+        this.desk        = null;     // the station it waits at on shift, there now (NPCSystem.waitAtDesk), each frame
         this.showSpeech  = false;    // set each frame by NPCSystem
     }
 }

@@ -3,7 +3,8 @@
 // Day numbering: Sun=1, Mon=2, Tue=3, Wed=4, Thu=5, Fri=6, Sat=7
 // MWF = days 2, 4, 6  |  TR = days 3, 5
 //
-// A course (enrolIn) is a container held by the student, with the instructor as stakeholder and a
+// A course (enrolIn) is a container held by the student (its `location` the seats its lectures and
+// exams are sat at, its `board` where its instructor lectures), with the instructor as stakeholder and a
 // window for each lecture and exam of the quarter's active weeks:
 // - a lecture's task is attending, passive at a classroom desk: a step for each step's length you
 //   sit there, so its quality is your presence. It produces your notes on that lecture (their
@@ -11,7 +12,7 @@
 //   and, once you sat all but ATTEND_MISSABLE steps, the event that you attended, its goal;
 // - an exam's task is sitting it, passive at a classroom desk in the course's subject: your
 //   answers, its goal, judged by their quality when the course closes.
-// A course can bring its own way (CS 101's pilot week, entities/pilot.js): `enrol` builds its
+// A course can bring its own way (CS 101's pilot week, entities/pilot.js; its file, courses/cs-101.js): `enrol` builds its
 // container, `onEnrol` sets its world up, `lectureEnd` says what a lecture's end spawns (by id),
 // and `childOf` builds a spawned child from its id.
 // Otherwise each lecture's end spawns its homework (homeworkOf), a project due HW_DUE_DAYS later: the
@@ -19,30 +20,10 @@
 // then a hand-in at the office desk that gives the work to the instructor. Work resumes: walking
 // off keeps it, unfinished, and coming back carries on.
 
+// (each course with a file of its own first, as they're loaded: courses/<id>.js, COURSE_FILES; then the
+// rest, item 61's, until each has its own)
 const COURSE_CATALOG = [
-
-    // ── Computer Science ──────────────────────────────────────────────────────
-    {
-        id:           'cs-101',
-        label:        'CS 101 — Intro to Programming',
-        instructor:   'Dr. Marriott',
-        cost:         100,
-        scheduleText: 'MWF 9–10am',
-        rewardText:   'CS, Coding, Reading, Writing',
-        domainSkill:  'cs',
-        location:     'classroom-desk',
-        sessions: [
-            { type: 'class', dayOfWeek: 2, startMinute: 3 * 60, duration: 50 },
-            { type: 'class', dayOfWeek: 4, startMinute: 3 * 60, duration: 50 },
-            { type: 'exam',  dayOfWeek: 6, startMinute: 3 * 60 },
-        ],
-        // The pilot week's way, every week (entities/pilot.js; DEVPLAN item 66)
-        pilot:      true,
-        enrol:      (course, holder, now, weeks, world, quarter) => pilotEnrol(course, holder, now, weeks, world, quarter),
-        onEnrol:    (world, course, who) => pilotOnEnrol(world, course, who),
-        lectureEnd: (container, w) => pilotLectureEnd(container, w),
-        childOf:    (container, id, at, world) => pilotChild(container, id, at, world),
-    },
+    ...Object.values(COURSE_FILES),
 
     // ── Biology ───────────────────────────────────────────────────────────────
     {
@@ -54,6 +35,7 @@ const COURSE_CATALOG = [
         rewardText:   'Bio, Wet Lab',
         domainSkill:  'bio',
         location:     'classroom-desk',
+        board:        'classroom-board',
         sessions: [
             { type: 'class', dayOfWeek: 2, startMinute: 4 * 60, duration: 50 },
             { type: 'class', dayOfWeek: 4, startMinute: 4 * 60, duration: 50 },
@@ -72,28 +54,11 @@ const COURSE_CATALOG = [
         rewardText:   'Physics, Calculating',
         domainSkill:  'physics',
         location:     'classroom-desk',
+        board:        'classroom-board',
         sessions: [
             { type: 'class', dayOfWeek: 2, startMinute: 5 * 60, duration: 50 },
             { type: 'class', dayOfWeek: 4, startMinute: 5 * 60, duration: 50 },
             { type: 'exam',  dayOfWeek: 6, startMinute: 5 * 60 },
-        ],
-        homework: (week, day) => exerciseHomework(week, day, 'computer-lab', 'calculating'),
-    },
-
-    // ── Statistics ────────────────────────────────────────────────────────────
-    {
-        id:           'stats-101',
-        label:        'Stats 101 — Intro to Statistics',
-        instructor:   'Dr. Nair',
-        cost:         100,
-        scheduleText: 'MWF 1–2pm',
-        rewardText:   'Stats, Calculating',
-        domainSkill:  'stats',
-        location:     'classroom-desk',
-        sessions: [
-            { type: 'class', dayOfWeek: 2, startMinute: 7 * 60, duration: 50 },
-            { type: 'class', dayOfWeek: 4, startMinute: 7 * 60, duration: 50 },
-            { type: 'exam',  dayOfWeek: 6, startMinute: 7 * 60 },
         ],
         homework: (week, day) => exerciseHomework(week, day, 'computer-lab', 'calculating'),
     },
@@ -109,6 +74,7 @@ const COURSE_CATALOG = [
         rewardText:   'Writing, Reading',
         domainSkill:  'writing',
         location:     'classroom-desk',
+        board:        'classroom-board',
         sessions: [
             { type: 'class', dayOfWeek: 3, startMinute: 4 * 60, duration: 50 },
             { type: 'class', dayOfWeek: 5, startMinute: 4 * 60, duration: 50 },

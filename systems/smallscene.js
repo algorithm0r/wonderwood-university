@@ -2,9 +2,10 @@
 // or more of the cast sharing gestures at a place and hour. Where everyone is stays the core's: a
 // scene's schedule brings whomever it `comes` for (their gigs: sceneGigs), and this only cues.
 //
-// Once a day, inside its window, a scene begins when its whole cast stands still within NEAR px of
-// its place, the place is on screen, none of them is in another scene (Dani plays one at a time),
-// and the player isn't talking, in a menu or at a task. Then it cues its steps one at a time onto
+// Once a day, inside its window with LEFT minutes of it still to come (its cast goes at the end:
+// one cut off as it begins would look broken), a scene begins when its whole cast stands still
+// within NEAR px of its place, the place is on screen and open to view (seenInto), none of them is
+// in another scene (Dani plays one at a time), and the player isn't talking, in a menu or at a task. Then it cues its steps one at a time onto
 // the cast's Animators (animator.cue; animator.scene while it runs), each step done when all its
 // cues are, and GestureSystem plays each by the path idle gestures take: over work only as a cycle
 // ends, so nobody stops working or serving. It ends at once if the player talks to one of its cast,
@@ -36,11 +37,12 @@ class SmallSceneSystem {
         if (game.npcDialogue || game.activeScene || game.activePanel || (game.player && game.player.workingAt)) return;
         const view = viewBox(game), busy = new Set(this.runs.flatMap(r => [...r.cast.keys()]));
         for (const scene of S.LIST) {
-            if (this.played[scene.name] === day || !sceneOpen(scene, game.clock)) continue;
+            if (this.played[scene.name] === day || !sceneOpen(scene, game.clock) || scene.to - game.clock.gameMinute < S.LEFT) continue;
             const place = game.stationMap[scene.at];
-            if (!place || !inBox(place, view)) continue;
-            const cast = new Map(sceneCast(scene).map(n => [n, game.entities.find(e => e.agent && e.agent.name === n)]));
-            if ([...cast].some(([n, e]) => !e || busy.has(n) || away(e, place))) continue;
+            if (!place || !inBox(place, view) || !seenInto(game, place)) continue;
+            const cast = new Map(sceneCast(scene).map(n => [n, game.people.find(e => e.agent.name === n)]));
+            // (nor while one of them holds an order's made drink: it would wait the whole scene, 71b)
+            if ([...cast].some(([n, e]) => !e || busy.has(n) || away(e, place) || game.world.items.some(i => i.holder === n && i.kind.startsWith('made:')))) continue;
             this.played[scene.name] = day;
             for (const [n, e] of cast) { e.animator.scene = scene.name; busy.add(n); }
             this.runs.push({ scene, place, cast, step: 0, time: 0, cues: null });

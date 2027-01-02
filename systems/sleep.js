@@ -3,10 +3,13 @@
 //
 // States:
 //   idle         — normal play; shows "E — Sleep" prompt when near bed
-//   alarm-select — modal overlay; player chooses wake time with ↑↓, confirms with E
-//   summary      — day summary overlay; E advances to new day
+//   alarm-select — modal overlay; player chooses wake time with ↑↓, confirms with E (confirm)
+//   summary      — day summary overlay; E advances to new day (wake)
 
 const ALARM_HOURS = [6, 7, 8, 9, 10, 11, 12]; // selectable wake times (24h)
+
+// The hours from now to the alarm (nextAlarm), to a tenth: what the bed promises
+const sleepHours = game => Math.round((nextAlarm(game) - clockMinute(game.clock)) / 6) / 10;
 
 class SleepSystem {
     constructor() {
@@ -34,24 +37,16 @@ class SleepSystem {
             const S = game.player.settings, at = ALARM_HOURS.indexOf(S.alarm);
             if (upTap)  S.alarm = ALARM_HOURS[Math.max(0, at - 1)];
             if (dwnTap) S.alarm = ALARM_HOURS[Math.min(ALARM_HOURS.length - 1, at + 1)];
-            if (eTap) {
-                this.summary = this.collectSummary(game);
-                this.state = 'summary';
-            }
-            this.drawAlarmSelect(ctx, game);
+            if (eTap) this.confirm(game);
+            if (this.state === 'alarm-select') this.drawAlarmSelect(ctx, game);
             return;
         }
 
         // ── Summary overlay ────────────────────────────────────────────────────
         if (this.state === 'summary') {
             game.paused = true;
-            if (eTap) {
-                game.clock.advanceDay(game.player.settings.alarm);
-                game.dayStats = { skillsGained: {}, projectsCompleted: [] };
-                this.state = 'idle';
-                game.paused = false;
-            }
-            this.drawSummary(ctx, game);
+            if (eTap) this.wake(game);
+            else this.drawSummary(ctx, game);
             return;
         }
 
@@ -73,32 +68,42 @@ class SleepSystem {
         }
     }
 
+    // The alarm set (E): you sleep to the next time its hour comes round (nextAlarm). If that's
+    // today, the day doesn't end: no summary, and time goes by as a skip (game.skip: everyone moves
+    // as they would have), to a toast. Otherwise the day's summary, and from it tomorrow (wake)
+    confirm(game) {
+        const now = clockMinute(game.clock), to = nextAlarm(game), D = params.COURSES.DAY_MINUTES;
+        if (Math.floor(to / D) !== Math.floor(now / D)) {
+            this.summary = this.collectSummary(game);
+            this.state = 'summary';
+            return;
+        }
+        this.state = 'idle';
+        game.paused = false;
+        const hours = sleepHours(game);
+        game.skip = { from: now, to, done: () => `You slept ${hours} h. It's ${clockText(to)}.` };
+    }
+
+    // The summary closed (E): the next day, at the alarm (nextAlarm)
+    wake(game) {
+        game.clock.advanceDay(DAY_START_HOUR + nextAlarm(game) % params.COURSES.DAY_MINUTES / 60);
+        game.dayStats = { skillsGained: {}, projectsCompleted: [] };
+        this.state = 'idle';
+        game.paused = false;
+    }
+
     // ── Day data collection ────────────────────────────────────────────────────
 
     collectSummary(game) {
-        const wakeHour = game.player.settings.alarm;
         return {
             dayName:           game.clock.getDayName(),
             week:              game.clock.week,
             timeSlept:         game.clock.getTimeString(),
-            hoursSlept:        this.hoursUntilWake(game.clock, wakeHour),
-            wakeLabel:         timeOfDay(wakeHour),
+            hoursSlept:        sleepHours(game),
+            wakeLabel:         clockText(nextAlarm(game)),
             skillsGained:      { ...(game.dayStats?.skillsGained || {}) },
             projectsCompleted: [ ...(game.dayStats?.projectsCompleted || []) ],
         };
-    }
-
-    hoursUntilWake(clock, wakeHour) {
-        const curHour = clock.getHour();
-        const curMin  = clock.getMinute();
-        let hours;
-        if (wakeHour > curHour) {
-            hours = wakeHour - curHour - curMin / 60;
-        } else {
-            // Wake is next day
-            hours = (24 - curHour) + wakeHour - curMin / 60;
-        }
-        return Math.round(hours * 10) / 10;
     }
 
     // ── Draw helpers ──────────────────────────────────────────────────────────

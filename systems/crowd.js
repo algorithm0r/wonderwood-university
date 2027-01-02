@@ -4,7 +4,8 @@
 //
 // Scenery only. A passer-by is an entity with a position, a sprite and `passerby` (its own state),
 // nothing else: no agent, no collider, no name, nothing saved, so nothing that counts people (an
-// NPC, a check, a save) sees one and nobody is blocked by one. The animals do see them, as people
+// NPC, a check, a save) sees one, and nobody but the player is blocked by one, and only by one
+// seated, by the named's rule (settledBox; the lead, 12-28). The animals do see them, as people
 // (game.crowd: CritterSystem's threats). A view system, so a skip of time leaves it out; it counts
 // again each EVERY s and the crowd catches up.
 //
@@ -28,8 +29,18 @@
 //   params.SCENES.CLEAR of a small scene that's running (one already there stays), and a room
 //   where one runs fills at most half its seats; never on a cell a solid prop stands on
 //   (game.walkable), and the player's stations are never seats (game.readSeats leaves them out). A
-//   room is open within its building's own hours, emptying CLOSING hours before it shuts; one that
-//   leaves the view's margin empties.
+//   room is open within its building's own hours, emptying CLOSING hours before it shuts, and a room
+//   a post opens only while it's open (the CS Lab while Sam's on: postOpen, DEVPLAN item 88), empty
+//   the moment it closes; one that leaves the view's margin empties.
+// - A light asker waiting on an order (lightWaits: entities/askers.js, DEVPLAN 73b) is lent a body
+//   where they wait, standing (seated at a chair, typing: a lab desk's, 73e, and whoever of the
+//   crowd sat there already is that asker), their own roster seed's while it's free and dressed, else another
+//   (in a line, its first place nobody in the crowd holds: one body a place, the tester 12-30; and
+//   none within CLEAR of a small scene's actors there, so one standing there when it starts steps
+//   back to the next free place: the lead, 12-30);
+//   marked `waiting` while unseen (the asker's mark: RenderSystem), saying their order's line as
+//   they come (askerLineOf). The named don't move them on, and they go when the order ends, once
+//   what they're saying is said (a coffee's thanks: sayOver).
 // - No two in view wear the same seed (ROSTER), none is dressed as the player (outfitKey: the
 //   player never meets their double), and none appears before it's dressed: each frame spends up
 //   to BUDGET ms on the roster's sheets (outfitReady).
@@ -56,6 +67,7 @@ class CrowdSystem {
         const near = { x: view.x - m, y: view.y - m, w: view.w + 2 * m, h: view.h + 2 * m };
         if (!this.places) this.places = crowdPlaces(game);
         this.dress(C.BUDGET);
+        this.askers(game);
         for (const e of this.list) this.step(e, dt, game);
         // retired: a walker at its way's end, anyone faded out, a room's people once it's far off
         this.list = this.list.filter(e => {
@@ -76,6 +88,47 @@ class CrowdSystem {
         for (const seated of [false, true])
             for (let i = 0; i < params.CROWD.ROSTER && performance.now() < until; i++)
                 outfitReady(crowdOutfit(i, seated), until - performance.now());
+    }
+
+    // The light askers waiting: each lent a body at their spot (their own seed's: ownBody, else body), marked
+    // waiting while unseen, saying their line as it comes; one whose order has ended goes once
+    // they've said what they're saying
+    askers(game) {
+        const waits = lightWaits(game), ids = new Set(waits.map(w => w.order.id));
+        const actors = (game.smallScenes || []).flatMap(r => [...r.cast.values()]).filter(e => e && e.position).map(groundPoint);
+        const free = p => !crowdHeld(this.list, p) && actors.every(a => Math.hypot(a.x - p.x, a.y - p.y) >= params.CROWD.CLEAR);
+        for (const e of this.list) if (e.passerby.asker !== undefined && !ids.has(e.passerby.asker) && !saidBy(game, e.passerby.who, true)) e.passerby.leaving = true;
+        for (const w of waits) {
+            const had = this.list.find(e => e.passerby.asker === w.order.id && !e.passerby.leaving);
+            if (had) {
+                had.passerby.waiting = !w.seen;
+                const p = had.passerby.spot, to = w.line && !actors.every(a => Math.hypot(a.x - p.x, a.y - p.y) >= params.CROWD.CLEAR) && w.line.find(free);
+                if (to) Object.assign(had.passerby, { spot: { x: to.x, y: to.y, row: to.row }, way: [{ x: p.x, y: p.y }, { x: to.x, y: to.y }], pos: { x: p.x, y: p.y }, at: 0, side: 0, dir: null, speed: params.CROWD.SPEED });   // (walks back to it)
+                continue;
+            }
+            const at = w.line ? w.line.find(free) : w.spot;
+            if (!at) continue;
+            const sitter = at.sit && this.list.find(e => e.passerby.asker === undefined && !e.passerby.leaving && crowdHeld([e], at));
+            if (at.sit && !sitter && this.list.some(e => !e.passerby.leaving && crowdHeld([e], at))) continue;   // (another asker's chair: one to a seat)
+            const line = askerLineOf(game, w.order);
+            if (sitter) {
+                Object.assign(sitter.passerby, { asker: w.order.id, who: w.who, waiting: !w.seen }); delete sitter.passerby.room; delete sitter.passerby.spotKey;
+                if (line) sayOver(game, w.who, line, 0, w.order.holder);
+                continue;
+            }
+            const body = this.ownBody(lightSeed(w.who), !!at.sit) || this.body(!!at.sit);
+            if (!body) continue;
+            const spot = at.sit ? { ...at } : { x: at.x, y: at.y, row: at.row };    // (a table's chair side on: its lap and sort with it)
+            this.add(game, body, { asker: w.order.id, who: w.who, waiting: !w.seen, spot }, spot);
+            if (line) sayOver(game, w.who, line, 0, w.order.holder);
+        }
+    }
+
+    // Roster seed `i`, standing (or `seated`), if it's not in the crowd now, not dressed as the
+    // player, and dressed ({ seed, sheets }); else null
+    ownBody(i, seated = false) {
+        const sheets = WARDROBE_CACHE.get(outfitKey(crowdOutfit(i, seated)));
+        return sheets && !this.twins.has(i) && !this.list.some(e => e.passerby.seed === i) ? { seed: i, sheets } : null;
     }
 
     // A roster seed not in the crowd now, dressed (`seated`, without its bag); or null. Its top in
@@ -165,8 +218,10 @@ class CrowdSystem {
     step(e, dt, game) {
         const p = e.passerby, s = e.sprite, C = params.CHAR_STATES, F = params.CROWD.FADE;
         p.clock += dt;
-        // a named person come to its spot: it goes (the named come first)
-        if (p.spot && !p.leaving && game.entities.some(a => a.agent && Math.hypot(groundPoint(a).x - p.spot.x, groundPoint(a).y - p.spot.y) < params.CROWD.CLEAR / 2)) p.leaving = true;
+        // a named person come to its spot: it goes (the named come first); seated, it keeps its seat
+        // with the player by it, as a named person does (it stops the player there: seatOf; the lead, 12-28)
+        if (p.spot && !p.leaving && p.asker === undefined && game.entities.some(a => a.agent && !(p.spot.sit && a === game.player) &&
+            Math.hypot(groundPoint(a).x - p.spot.x, groundPoint(a).y - p.spot.y) < params.CROWD.CLEAR / 2)) p.leaving = true;
         e.alpha = Math.max(0, Math.min(1, e.alpha + (p.leaving ? -dt : dt) / F));
         let typing = null;   // at a keyboard: its typing strip (outfitTyping)
         if (p.way) {
@@ -182,7 +237,7 @@ class CrowdSystem {
             }
             const dir = p.dir || { x: 0, y: 0 };
             e.position.x = pos.x - dir.y * p.side; e.position.y = pos.y + dir.x * p.side;
-            if (p.at >= p.way.length - 1) p.done = true;
+            if (p.at >= p.way.length - 1) { if (p.asker !== undefined) delete p.way; else p.done = true; }   // (an asker stepping back stands at its new place)
             s.image = p.sheets.walk; s.footY = params.CHAR_FOOT_Y;
             s.frameX = Math.floor(p.clock * C.walk.fps * (p.speed / params.CROWD.SPEED)) % C.walk.frames * s.frameWidth;
         } else {
@@ -190,11 +245,11 @@ class CrowdSystem {
             typing = spot.type ? outfitTyping(p.sheets) : null;
             p.row = spot.row;
             s.image = typing || (spot.lap ? p.sheets.sit : p.sheets.idle);
-            // seated: side on, the thigh on the seat (SIT), the seat's middle on the chair's (its mirror
-            // facing west); else sunk SEAT_DROP + 3 below the seat; wherever it's drawn in the order (`sort`)
-            const S = params.SIT, mid = (S.seat[0] + S.seat[1]) / 2;
-            s.footX = spot.lap ? (p.row === 6 ? params.CHAR_CELL - 1 - mid : mid) : params.CHAR_CELL / 2;
-            s.footY = spot.sit ? (spot.lap ? S.thigh : params.CHAR_FOOT_Y - params.SEAT_DROP - 3) + ((spot.sort ?? spot.y) - spot.y) / params.ART_SCALE : params.CHAR_FOOT_Y;
+            // seated: side on, the thigh on the seat (lapFoot); else sunk SEAT_DROP + 3 below the
+            // seat, or its own `drop`; wherever it's drawn in the order (`sort`)
+            const lap = spot.lap ? lapFoot(spot) : null;
+            s.footX = lap ? lap.x : params.CHAR_CELL / 2;
+            s.footY = lap ? lap.y : spot.sit ? params.CHAR_FOOT_Y - (spot.drop ?? params.SEAT_DROP + 3) + sortLift(spot) : params.CHAR_FOOT_Y;
             // typing at its own pace (three quarters to one and a quarter the sheet's) from its own frame
             s.frameX = typing ? Math.floor(p.clock * C.type.fps * (0.75 + (p.seed % 6) / 10) + p.seed) % C.type.frames * s.frameWidth
                               : Math.floor(p.clock * C.idle.fps + (p.seed % 4)) % C.idle.frames * s.frameWidth;
@@ -239,17 +294,22 @@ function crowdOutdoors(game, view, strength = game.weather === 'rain' && game.qu
     return { count, stairs, lawns: lawns - lawns % 2, fast: strength > 0 };
 }
 
-// A room's count now (params.CROWD.ROOMS): none outside its building's hours (or within CLOSING of
-// its shutting), else its first row that holds, one more in rain where it says; and whether a line
-// forms ({ count, line })
-function crowdRoomCount(game, name) {
-    const def = params.CROWD.ROOMS[name], clock = game.clock, h = clockHour(clock), d = clock.day;
+// A room's count now (params.CROWD.ROOMS), or at another minute's `clock` (clockAt: the post
+// still as it is now): none outside its building's hours (or within CLOSING of its shutting), nor
+// while a post that opens it is closed (roomPost; `staffed` false, as if it were: the café's tally,
+// whose past minutes Dani kept), else its first row that holds, one more in rain
+// where it says; and whether a line forms ({ count, line })
+function crowdRoomCount(game, name, clock = game.clock, staffed = true) {
+    const def = params.CROWD.ROOMS[name], h = clockHour(clock), d = clock.day;
     const b = game.currentLevel.buildings.find(b => b.name === name), today = b && hoursToday(b, clock);
     if (!today || h < today[0] || h >= today[1] - params.CROWD.CLOSING) return { count: 0 };
+    const post = staffed && roomPost(game, name);
+    if (post && game.world && !postOpen(game, post)) return { count: 0 };
     const row = def.hours.find(([days, from, to]) => daysHold(days, clock) && h >= from && h < to);
     if (!row) return { count: 0 };
     const [, , , lo, hi, line] = row;
-    const rain = def.rain && game.weather === 'rain' ? 1 : 0;
+    const weather = clock === game.clock || !game.quarter ? game.weather : weatherOf(game.quarter, clock);   // (another day's its own: the café's tally)
+    const rain = def.rain && weather === 'rain' ? 1 : 0;
     return { count: lo + cellHash(Math.floor(clock.gameMinute / 30), name.length + d) % (hi - lo + 1) + rain, line: line === 'line' };
 }
 
@@ -292,7 +352,7 @@ function crowdAlone(game) {
 function crowdDoorCount(game, name) {
     const D = params.CROWD.DOORS[name], clock = game.clock, m = clock.gameMinute;
     const b = game.currentLevel.buildings.find(b => b.name === name);
-    const inside = s => s.x >= b.col * 64 && s.x < (b.col + b.width) * 64 && s.y >= b.row * 64 && s.y < (b.row + b.height) * 64;
+    const inside = s => inBuilding(b, Math.floor(s.x / 64), Math.floor(s.y / 64));
     const types = new Set(game.currentLevel.stations.filter(inside).map(s => s.type));
     const due = COURSE_CATALOG.some(c => types.has(c.location) && c.sessions.some(s => s.dayOfWeek === clock.day && m >= s.startMinute - D.BEFORE && m < s.startMinute));
     if (!due) return { count: 0 };
@@ -308,14 +368,19 @@ function namedSpots(game) {
         .filter(Boolean).map(p => ({ x: p.x + ts / 2, y: p.y + ts / 2 }));
 }
 
-// Whether a spot is free to a passer-by: no one in the crowd (`list`) holds it, it's CLEAR px from
-// everyone and from every named person's spot (namedSpots), and params.SCENES.CLEAR px from the
-// place of every small scene running (game.smallScenes)
+// Whether someone in the crowd (`list`) holds a place, by its spot's key or where it is (an asker's
+// place in a line has no key)
+const crowdHeld = (list, s) => list.some(e => { const p = e.passerby.spot; return !!p && (s.key !== undefined && e.passerby.spotKey === s.key || Math.hypot(p.x - s.x, p.y - s.y) < 8); });
+
+// Whether a spot is free to a passer-by: no one in the crowd (`list`) holds it, no named person
+// sits in it (seatOf: a table's chair the player holds), it's CLEAR px from everyone and from
+// every named person's spot (namedSpots), and params.SCENES.CLEAR px from the place of every small
+// scene running (game.smallScenes)
 function crowdClear(game, list) {
-    const taken = new Set(list.map(e => e.passerby.spotKey));
-    const people = [...game.entities.filter(e => e.agent).map(groundPoint), ...namedSpots(game)];
+    const people = [...game.people.map(groundPoint), ...namedSpots(game)];
+    const seated = game.people.map(e => seatOf(game, e)).filter(Boolean);
     const scenes = (game.smallScenes || []).map(r => r.place);
-    return s => !taken.has(s.key) && people.every(p => Math.hypot(p.x - s.x, p.y - s.y) >= params.CROWD.CLEAR) &&
+    return s => !crowdHeld(list, s) && !seated.some(h => sameSeat(h, s)) && people.every(p => Math.hypot(p.x - s.x, p.y - s.y) >= params.CROWD.CLEAR) &&
         scenes.every(p => Math.hypot(p.x - s.x, p.y - s.y) >= params.SCENES.CLEAR);
 }
 
@@ -342,15 +407,33 @@ function crowdLine(game, counter, inRoom, n = 3) {
 
 // The seats drawn at tables (a prop type's `seats`): { x, y } the seat, `sort` the line it's drawn
 // at (just in front of its table, so it draws over the chair), `cut` where the body stops (none
-// side on, `lap`, its lap drawn `up` to the floor), `row` the way it faces; a mirrored table's mirrored
-function tableSeats(game) {
+// side on, `lap`, its lap drawn `up` to the floor), `row` the way it faces; a mirrored table's
+// mirrored. `table`, its table's ground point { x, y } and, for one with its top drawn apart
+// (`top`: createTop), `top`, the world y of the top's first drawn row (what's set on it: mugOf);
+// `station`, the station it's the seat of, for a table that names one a seat (its `stations`: the
+// communal bench, 71c), a seat the crowd leaves to it (crowdPlaces), as a chair in a station's cell;
+// `mug`, where its sitter's mug stands once brought ({ x, y } its top left in world px, `i` which:
+// mugOf), for a seat that sets one; `front`, a seat across the table facing us (91: the communal
+// table's far bench), its sitter drawn standing, sunk, cut at `cut` (AnimationSystem)
+function tableSeats(game, props = game.props) {
     const A = params.ART_SCALE;
     const seatsOf = p => { const s = PROP_TYPES[p.propType].seats; return !s ? [] : Array.isArray(s) ? s : s[p.variant] || []; };
-    return game.props.filter(p => seatsOf(p).length).flatMap(p => {
+    return props.filter(p => seatsOf(p).length).flatMap(p => {
         const g = groundPoint(p), flip = p.flip ? -1 : 1;
-        return seatsOf(p).map(s => ({ x: g.x + flip * s.dx * A, y: g.y - s.up * A, sort: g.y + 3,
-            cut: g.y - (s.cut ?? s.up) * A, lap: s.lap, up: s.up, sit: true, row: p.flip ? (8 - s.row) % 8 : s.row }));
+        const box = { x: p.position.x, y: p.position.y, w: p.drawWidth, h: p.drawHeight };
+        const table = { x: g.x, y: g.y, ...(PROP_TYPES[p.propType].top ? { top: propInk({ type: p.propType, variant: p.variant, box, flip: p.flip, top: true }).top } : {}) };
+        return seatsOf(p).map((s, i) => ({ x: g.x + flip * s.dx * A, y: g.y - s.up * A, sort: g.y + (s.front ? 2.5 : 3),   // (91) the far side's before the near's
+            cut: g.y - (s.cut ?? s.up) * A, lap: s.lap, front: s.front, up: s.up, drop: s.drop, sit: true, row: p.flip ? (8 - s.row) % 8 : s.row, table,
+            ...(p.stations ? { station: p.stations[i] } : {}),
+            ...(s.mug ? { mug: mugAt(spriteBox(p), s.mug, p.flip) } : {}) }));
     });
+}
+
+// A seat's mug ([left x, top y, which] in its table's image, art px) in the world: { x, y } its top
+// left in px, `i` which, the table drawn into `box` (spriteBox), mirrored with it
+function mugAt(box, [x, y, i], flip = false) {
+    const A = params.ART_SCALE, w = params.CAFE.MUG.w;
+    return { x: flip ? box.x + box.w - (x + w) * A : box.x + x * A, y: box.y + y * A, i };
 }
 
 // Whether a chair faces a keyboard: a desk whose type has one (`keyboard`) just north of it
@@ -371,7 +454,7 @@ function crowdPlaces(game) {
         const cells = [];
         L.tiles.forEach((row, r) => row.forEach((t, c) => { const p = { x: c * ts + ts / 2, y: r * ts + ts / 2 }; if (name(p.x, p.y) === room) cells.push(p); }));
         const chairs = [...game.readSeats.filter(s => s.type === 'chair' && name(s.x, s.y - 2) === room).map(s => ({ x: s.x, y: s.y, sit: true, row: 4, type: atKeys(s) })),
-                        ...tableSeats(game).filter(s => name(s.x, s.sort - 2) === room)];
+                        ...tableSeats(game).filter(s => !s.station && name(s.x, s.sort - 2) === room)];
         const busy = [...L.stations, ...chairs].map(s => `${Math.floor(s.x / ts)},${Math.floor(s.y / ts)}`);
         const floor = cells.filter(p => game.walkable[Math.floor(p.y / ts)][Math.floor(p.x / ts)] && !busy.includes(`${Math.floor(p.x / ts)},${Math.floor(p.y / ts)}`))
             .map(p => ({ x: p.x + (cellHash(p.x, p.y) % 24) - 12, y: p.y + 8, row: [0, 1, 7, 2, 6][cellHash(p.y, p.x) % 5] }));

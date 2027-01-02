@@ -44,7 +44,7 @@ class CritterSystem {
             this.habitats = critterHabitats(game);
             this.covers = Object.fromEntries(Object.entries(C).filter(([, d]) => d && d.art && d.cover).map(([k, d]) => [k, coverPoints(game, d)]));
         }
-        this.agents = this.agents || game.entities.filter(e => e.agent);
+        this.people = game.people;        // the agents (the game's list) and
         this.crowd  = game.crowd || [];   // the passers-by, as the crowd has them this frame (CrowdSystem)
         const view = viewBox(game), m = C.MARGIN * 64;
         const near = { x: view.x - m, y: view.y - m, w: view.w + 2 * m, h: view.h + 2 * m };
@@ -118,7 +118,7 @@ class CritterSystem {
     // The agent or passer-by (the crowd's, game.crowd: no agents, but people) nearest a point within r px, if any
     threat(p, r) {
         const near = a => Math.hypot(groundPoint(a).x - p.x, groundPoint(a).y - p.y) < r;
-        return this.agents.find(near) || this.crowd.find(near);
+        return this.people.find(near) || this.crowd.find(near);
     }
 
     // One animal's tick: flee if someone's near, else carry on with what it's doing

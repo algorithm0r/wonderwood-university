@@ -7,7 +7,9 @@
 // ones), an escort ({ x, y } px: walk there at the player's pace and wait, until cleared), what
 // they say for now, over their definition's line (a scene's "Follow me"), and their brain's
 // choice (DEVPLAN item 65: the task chosen, `{ id, container, at }`, its container and the map
-// station it's worked at, by id; the run there counts as theirs while it's chosen) and the world
+// station it's worked at, by id, `stay` where it sits at a lecture's desk, and `errand` where its container
+// is an order, walked at the player's pace: NPCSystem paceOf; the run there counts as
+// theirs while it's chosen) and the world
 // minute they last chose (they choose once a game minute, so a loaded game chooses when the saved
 // one would have). Plain data only
 class NPCState {
@@ -21,7 +23,7 @@ class NPCState {
         this.pathIndex  = 0;
         this.escort     = null;
         this.says       = null;
-        this.task       = null;    // the brain's choice: { id, container, at } (NPCSystem)
+        this.task       = null;    // the brain's choice: { id, container, at, stay?, errand? } (NPCSystem)
         this.thought    = null;    // the world minute it last chose
     }
 }

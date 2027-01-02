@@ -69,5 +69,10 @@
  "pip_on": 67,
  "pip_off": 68,
  "mark_min": 69,
- "mark_target": 70
+ "mark_target": 70,
+ "kind_summaries": 71,
+ "kind_probability": 72,
+ "kind_sampling": 73,
+ "kind_inference": 74,
+ "asker": 75
 }

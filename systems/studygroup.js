@@ -10,7 +10,6 @@ class StudyGroupSystem {
     update(deltaTime, game) {
         if (!game.world || !game.clock || !game.quarter || !game.courses) return;
         const W = game.world;
-        W.now = clockMinute(game.clock);
         syncCourses(game);
         const groups = [...(game.groups || [])].sort((a, b) => playersOwn(game, b.holder) - playersOwn(game, a.holder));
         for (const g of groups) for (const c of g.children)
@@ -20,14 +19,14 @@ class StudyGroupSystem {
     // A session that's ended: judged, then its notes pooled if its holder came
     settle(game, c) {
         const W = game.world, G = params.GROUP, who = c.holder, s = c.session;
-        const before = W.favorOf(G.LEADER, who), judged = c.close(W);
+        const founder = c.studyGroup.founder, before = W.favorOf(founder, who), judged = c.close(W);
         if (!judged) return;
         const studied = W.held(who, studiedOf(s.day))[0], came = studied ? studied.quality : 0;
         const pooled = came > 0 ? poolNotes(game, c) : null;
         if (!playersOwn(game, who)) return;
-        const by = W.favorOf(G.LEADER, who) - before, how = came >= s.steps - G.GRACE_STEPS ? 'attended' : came ? 'cut short' : 'missed';
-        if (came > 0) notify(game, partingWord(s.week), 8);
+        const by = W.favorOf(founder, who) - before, how = came >= s.steps - G.GRACE_STEPS ? 'attended' : came ? 'cut short' : 'missed';
+        if (came > 0) notify(game, partingWord(s.week, founder), 8);
         if (pooled) notify(game, pooledText(pooled), 8);
-        notify(game, `${c.label}: ${how} — ${G.LEADER} ${by >= 0 ? '+' : ''}${by}`, 8);
+        notify(game, `${c.label}: ${how} — ${founder} ${by >= 0 ? '+' : ''}${by}`, 8);
     }
 }

@@ -3,15 +3,19 @@
 //   Proximity → E opens shop panel → ↑↓ navigate → E buy → Esc close
 //
 // Goods kept (a notebook, a textbook) become world items held by the buyer. Consumables apply wellbeing effect immediately
-// (consumed on the spot — 90s campus, no takeout bags). A shop serves while its keeper works its
-// post (DEVPLAN item 65 (i); params.POSTS, entities/posts.js): their run at the keeper's side of
-// the counter is the open state, so there are no hours to keep apart. Closed, its prompt says when
+// (consumed on the spot — 90s campus, no takeout bags). A shop serves while its keeper is in it
+// on shift (DEVPLAN items 65 (i) and 88; params.POSTS, entities/posts.js: postOpen), so there are no
+// hours to keep apart. Closed, its prompt says when
 // it opens and who opens it, E does nothing, and an open panel closes.
 // Sets game.activePanel = 'shop' while panel is visible (blocks NPC dialogue).
-// The café's counter is where you deal with its job too (DEVPLAN item 62a; entities/job.js): under
-// its goods, "Ask about shifts" once you've heard it's hiring, and while you hold the job "Block
-// off a shift", "Drop a shift" (each a list of its own) and "Quit the job"; the panel says why
-// one is refused.
+// A job's counter (params.JOBS, its COUNTER) is where you deal with the job (DEVPLAN items 62a and
+// 73; entities/job.js): under its goods (the café's), "Ask about shifts" (its words) once you've
+// heard it's hiring, and while you hold the job "Block off a shift", "Drop a shift" (each a list of
+// its own) and "Quit the job"; the panel says why one is refused. A job ASKED of its manager (the
+// aide's, at Sam's desk: design/lab-aide.md §1) is dealt with while they see you: E asks (an
+// order, entities/orders.js), and the panel opens once they're seeing you, only while they're the
+// one on; it closes, and the order ends, when you're done. Until you've heard of the job, it's
+// him you talk to there.
 
 // Wellbeing a purchase restores: a small boost (coffee, a side), a meal, a good meal
 const WELLBEING_SMALL = 10, WELLBEING_MEAL = 20, WELLBEING_GOOD_MEAL = 30;
@@ -53,6 +57,13 @@ const SHOP_CATALOGS = {
               desc: 'A small boost.' },
         ],
     },
+    // Sam's desk, where you deal with the aide's job (its panel has no goods)
+    'aide-desk': {
+        name: 'CS Lab',
+        accent: '#90a4ae',
+        icon: 'skill_cs',
+        items: [],
+    },
     'bookstore-register': {
         name: 'Campus Bookstore',
         accent: '#8d6e63',
@@ -60,11 +71,11 @@ const SHOP_CATALOGS = {
         items: [
             { id: 'notebook',      name: 'Notebook',        type: 'book',
               cost:  3, effect: null, desc: 'Required for note-taking tasks.' },
-            // the textbook you own (PILOT.OWNED_BOOK, a world item: `own` its facts): reads every
+            // the textbook you own (its `course`'s OWNED_BOOK, a world item: `own` its facts): reads every
             // chapter at any seat, never due back. Used and new read the same for now
-            { id: 'textbook-used', name: 'Textbook (used)', type: 'book', own: { used: 1 },
+            { id: 'textbook-used', name: 'Textbook (used)', type: 'book', own: { used: 1 }, course: 'cs-101',
               cost: 25, effect: null, desc: 'All chapters, any seat. May have margin notes.' },
-            { id: 'textbook-new',  name: 'Textbook (new)',  type: 'book', own: { used: 0 },
+            { id: 'textbook-new',  name: 'Textbook (new)',  type: 'book', own: { used: 0 }, course: 'cs-101',
               cost: 50, effect: null, desc: 'All chapters, any seat. Clean pages.' },
         ],
     },
@@ -73,14 +84,35 @@ const SHOP_CATALOGS = {
 // The post that opens a shop (params.POSTS, its `shop`: the shop's customer station type), or null
 const shopPost = type => Object.keys(params.POSTS).find(p => params.POSTS[p].shop === type) || null;
 
-// Whether a shop serves now: while its keeper works its post (postOpen); a shop with no post, always
+// The job dealt with at a counter (its COUNTER), or null
+const jobAt = type => allJobs().find(J => J.COUNTER === type) || null;
+
+// Whether a counter is one to deal with: a shop's, always; a job's asked of its manager (Sam's
+// desk), once you've heard of the job or hold it (till then it's him you talk to there)
+function shopShown(game, type) {
+    const J = jobAt(type), me = game.player && game.player.agent.name;
+    return !J || !J.ASKED || (!!game.world && !!me && (game.world.happened(me, heardOf(J)) !== undefined || employed(J, game.world, me)));
+}
+
+// Whether a shop serves now: while its keeper is in it on shift (postOpen); a shop with no post,
+// always; a job asked of its manager, while they're the one on (serverNow)
 function shopOpen(game, type) {
+    const J = jobAt(type);
+    if (J && J.ASKED) return serversNow(game, J.POST).some(s => s.holder === J.MANAGER);
     const post = shopPost(type);
     return !post || postOpen(game, post);
 }
 
+// What you read at a job's counter asked of its manager while your ask waits: the post's `busy`
+// words while they're with someone else (orderLine), else the job's `wait` words (CONTENT §3)
+function askWaitLine(game, J, o) {
+    return orderLine(game, o.maker, game.stationMap[o.kind.slice('order:'.length)]) || fillIn(J.WORDS.wait, { boss: firstName(J.MANAGER) });
+}
+
 // A closed shop's line: when it opens, and who opens it ("opens at 7 AM, when Dani's in")
 function closedText(game, type) {
+    const J = jobAt(type);
+    if (J && J.ASKED) return fillIn(J.WORDS.notOn, { boss: firstName(J.MANAGER) });
     const name = SHOP_CATALOGS[type].name, post = shopPost(type), next = post && postOpensAt(game, post);
     return next ? `${name}: closed (opens at ${clockText(next.from).replace(':00', '')}, when ${firstName(next.who)}'s in)` : `${name}: closed`;
 }
@@ -94,37 +126,37 @@ class ShopSystem {
         this.keys          = new KeyEdge();
     }
 
-    // The panel's rows: the shop's goods ({ item }), then at the job's counter its rows ({ name,
+    // The panel's rows: the shop's goods ({ item }), then at a job's counter its rows ({ name,
     // desc, tag, act }), in the list `this.menu` has open
     _rows(game, player, type) {
-        const goods = this.menu === 'main' ? SHOP_CATALOGS[type].items.map(item => ({ item })) : [];
-        return type === params.JOB.COUNTER ? [...goods, ...this._jobRows(game, player.agent.name)] : goods;
+        const goods = this.menu === 'main' ? SHOP_CATALOGS[type].items.map(item => ({ item })) : [], J = jobAt(type);
+        return J ? [...goods, ...this._jobRows(J, game, player.agent.name)] : goods;
     }
 
-    // The job's rows at its counter
-    _jobRows(game, who) {
-        const W = game.world, J = params.JOB, boss = J.MANAGER.split(' ')[0], favor = n => `${n} favor`;
+    // A job's rows at its counter
+    _jobRows(J, game, who) {
+        const W = game.world, boss = firstName(J.MANAGER), favor = n => `${n} favor`;
         const back = { name: '← Back', desc: '', act: () => { this.menu = 'main'; this.selectedIndex = 0; } };
-        if (this.menu === 'block') return [...blockable(game, who).map(s => ({
+        if (this.menu === 'block') return [...blockable(J, game, who).map(s => ({
             name: `Block off ${shiftText(s, true)}`, desc: s.blocked ? 'Blocked off' : `${boss} won't put you on it`, tag: s.blocked ? '' : favor(J.BLOCK_FAVOR),
-            act: () => { const r = blockShift(game, who, s.day); notify(game, r.ok ? `Blocked off ${shiftText(s, true)}` : r.why, 4); } })), back];
-        if (this.menu === 'drop') return [...shiftsOf(W, who).filter(s => W.now < s.from).map(s => ({
+            act: () => { const r = blockShift(J, game, who, s.day); notify(game, r.ok ? `Blocked off ${shiftText(s, true)}` : r.why, 4); } })), back];
+        if (this.menu === 'drop') return [...shiftsOf(J, W, who).filter(s => W.now < s.from).map(s => ({
             name: `Drop ${shiftText(s, true)}`, desc: 'Gone, unpaid', tag: favor(J.DROP_FAVOR),
-            act: () => { const r = dropShift(game, who, s.day); notify(game, r.ok ? `Dropped ${shiftText(s, true)}` : r.why, 4); } })), back];
-        if (!employed(W, who)) {
-            if (W.happened(who, HEARD_HIRING) === undefined) return [];
-            const can = canAsk(W, who);
-            return [{ name: 'Ask about shifts', desc: can.ok ? `Barista shifts, $${J.PAY} each; ${boss} sets the schedule` : can.why, tag: '',
-                act: () => { const r = askAboutShifts(game, who); notify(game, r.ok ? `Hired at the café. ${scheduleNotice(r.slots)}` : r.why, 8); } }];
+            act: () => { const r = dropShift(J, game, who, s.day); notify(game, r.ok ? `Dropped ${shiftText(s, true)}` : r.why, 4); } })), back];
+        if (!employed(J, W, who)) {
+            if (W.happened(who, heardOf(J)) === undefined) return [];
+            const can = canAsk(J, game, who);
+            return [{ name: J.WORDS.ask, desc: can.ok ? `${J.WORDS.kind} shifts, $${J.PAY} each; ${boss} sets the schedule` : can.why, tag: '',
+                act: () => { const r = askAboutShifts(J, game, who); notify(game, r.ok ? `${J.WORDS.hired} ${scheduleNotice(J, r.slots)}` : r.why, 8); } }];
         }
-        const blocked = blockable(game, who).filter(s => s.blocked).length;
+        const blocked = blockable(J, game, who).filter(s => s.blocked).length;
         return [
             { name: 'Block off a shift…', desc: `Next week's schedule: ${blocked} of ${J.BLOCK_MAX} blocked off`, tag: favor(J.BLOCK_FAVOR),
               act: () => { this.menu = 'block'; this.selectedIndex = 0; } },
-            { name: 'Drop a shift…', desc: (n => `${n} shift${n === 1 ? '' : 's'} still to come`)(shiftsOf(W, who).filter(s => W.now < s.from).length), tag: favor(J.DROP_FAVOR),
+            { name: 'Drop a shift…', desc: (n => `${n} shift${n === 1 ? '' : 's'} still to come`)(shiftsOf(J, W, who).filter(s => W.now < s.from).length), tag: favor(J.DROP_FAVOR),
               act: () => { this.menu = 'drop'; this.selectedIndex = 0; } },
             { name: 'Quit the job', desc: 'Your shifts left are dropped', tag: favor(J.QUIT_FAVOR),
-              act: () => { const r = quitJob(game, who); notify(game, r.ok ? 'You quit the café' : r.why, 5); } },
+              act: () => { const r = quitJob(J, game, who); notify(game, r.ok ? J.WORDS.quit : r.why, 5); } },
         ];
     }
 
@@ -156,7 +188,8 @@ class ShopSystem {
             const open = game.stationMap[this.activeStation];
             const cx = player.position.x + player.drawWidth / 2, cy = player.position.y + player.drawHeight / 2;
             const stillNear = open && getDistance({ x: cx, y: cy }, open) < params.LEAVE_RADIUS;
-            if (!stillNear || escTap || !shopOpen(game, open.type)) {
+            const J = open && jobAt(open.type), unseen = !!J && J.ASKED && !servedHere(game, player.agent.name, open);
+            if (!stillNear || escTap || !shopOpen(game, open.type) || unseen) {
                 this._close(game);
             } else {
                 const rows = this._rows(game, player, open.type);
@@ -186,7 +219,16 @@ class ShopSystem {
             return;
         }
 
-        if (eTap) {
+        // A job asked of its manager: E asks, and the panel opens once they're seeing you
+        const J = jobAt(nearStation.type), me = player.agent.name;
+        if (J && J.ASKED && !servedHere(game, me, nearStation)) {
+            if (eTap) askAt(game, me, nearStation);
+            const o = orderAt(game.world, me, nearStation);
+            drawPromptSign(game, o ? askWaitLine(game, J, o) : `E: Ask ${firstName(J.MANAGER)}`, o ? PANEL_LOOKS.sign.ink.dim : PANEL_LOOKS.sign.ink.text);
+            return;
+        }
+
+        if (eTap || (J && J.ASKED)) {
             this.open          = true;
             this.menu          = 'main';
             this.selectedIndex = 0;
@@ -224,8 +266,8 @@ class ShopSystem {
         } else if (item.own) {
             // A thing the core's tasks use (the textbook) is the world's, held by the buyer; a used
             // copy may carry a former owner's margin notes (marginNotes)
-            const who = player.agent.name, copy = game.world.make(params.PILOT.OWNED_BOOK, who, 0, undefined, 'bookstore', item.own);
-            const course = COURSE_CATALOG.find(c => c.id === params.PILOT.COURSE);
+            const course = COURSE_CATALOG.find(c => c.id === item.course), who = player.agent.name;
+            const copy = game.world.make(course.rules.OWNED_BOOK, who, 0, undefined, 'bookstore', item.own);
             const margins = item.own.used ? marginNotes(game.world, course, who, copy) : [];
             game.notifications.unshift({
                 message: `Bought: ${item.name}  ($${player.agent.money} left)${margins.length ? `, notes in the margins on ${margins.join(', ')}` : ''}`,
@@ -242,6 +284,10 @@ class ShopSystem {
     }
 
     _close(game) {
+        // (a job asked of its manager: your order there ends with the panel)
+        const at = game.stationMap && game.stationMap[this.activeStation], J = at && jobAt(at.type);
+        const o = J && J.ASKED && game.player && orderAt(game.world, game.player.agent.name, at);
+        if (o) endOrder(game, o);
         this.open          = false;
         this.activeStation = null;
         game.activePanel   = null;

@@ -16,7 +16,7 @@ const CHARACTER_SHEETS = {
     // has seen the dressed player (the lead, 12-26)
     'player':           {},
     'Dr. Marriott':     characterSheets('marriott', 'idle talk type sit work'),     // work: writing on the lecture board
-    'Dr. Chebib':       characterSheets('jobran', 'idle talk work'),      // Dr. Jobran Chebib
+    'Dr. Chebib':       characterSheets('jobran', 'idle talk sit work'),      // Dr. Jobran Chebib
     'Dr. Nair':         characterSheets('nair', 'idle talk sit write'),
     'Dr. Webb':         characterSheets('webb', 'idle talk work'),
     'Alex Okafor':      characterSheets('okafor', 'idle talk sit write'),
@@ -29,7 +29,7 @@ const CHARACTER_SHEETS = {
     'Travis Whitfield': characterSheets('travis', 'idle talk type sit'),
     'Casey Drummond':   characterSheets('casey', 'idle talk sit write'),
     'Dmitri Volkov':    characterSheets('dmitri', 'idle talk work'),
-    'Jordan Burman':    characterSheets('jordan', 'idle talk'),
+    'Jordan Burman':    characterSheets('jordan', 'idle talk lap'),   // lap: seated side on in the Ballast's booth (90a)
 };
 // Who carries an umbrella in the rain, and which (design/rain.md §4): the newcomer, the formal, the
 // practical and the goth; Tacoma's locals don't bother
